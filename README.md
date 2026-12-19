@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/chemmalion/ai-telegram-link/actions/workflows/test.yml/badge.svg)](https://github.com/chemmalion/ai-telegram-link/actions/workflows/test.yml)
 
-This tool is implemented using ChatGPT.
+This tool is implemented using AI agents.
 
 ## Prerequisites
 - Go 1.24+
@@ -185,6 +185,7 @@ Tests also run automatically via GitHub Actions on every push, pull request, and
 ## Documentation
 
 - [Documentation Index](docs/README.md)
+- [Go Design & Implementation Guidelines](docs/guidelines.md) — Repo-specific Go engineering, boundary, concurrency, and testing standards.
 - [Go Design & Architecture References](docs/go-design-references.md) — Benchmark Go repositories and standards to consult for design reviews and improvements.
 
 ## Releasing

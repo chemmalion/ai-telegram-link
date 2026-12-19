@@ -16,4 +16,20 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - run: go vet ./...
+      # Note: `go test -race ./...` is deferred until Phase 2 migrates
+      # github.com/boltdb/bolt@v1.3.1 (fails checkptr under -race) to go.etcd.io/bbolt.
       - run: go test ./...
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16
