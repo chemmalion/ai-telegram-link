@@ -182,6 +182,11 @@ go test ./...
 
 Tests also run automatically via GitHub Actions on every push, pull request, and tag. The badge at the top of this README links to the latest results.
 
+## Documentation
+
+- [Documentation Index](docs/README.md)
+- [Go Design & Architecture References](docs/go-design-references.md) — Benchmark Go repositories and standards to consult for design reviews and improvements.
+
 ## Releasing
 
 1. Ensure tests pass locally and in CI.
