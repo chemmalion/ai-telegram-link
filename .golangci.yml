@@ -7,6 +7,6 @@ linters:
     - staticcheck
     - ineffassign
     - unused
-    # Staged for later phases so CI stays green while existing debt is cleared:
-    # - errcheck  # Phase 2: fix existing unchecked SendMessage/storage error sites
+    - errcheck
+    # Staged for Phase 3 so CI stays green while existing debt is cleared:
     # - revive    # Phase 3: fix unused-parameter test stubs & package comments

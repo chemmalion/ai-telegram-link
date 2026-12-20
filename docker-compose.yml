@@ -6,6 +6,10 @@ services:
       - TBOT_TELEGRAM_KEY
       - TBOT_CHATGPT_KEY
       - TBOT_ALLOWED_USER_IDS
+      - TBOT_ALLOW_ALL_USERS
+      - TBOT_WEBSEARCH_CITY
+      - TBOT_WEBSEARCH_COUNTRY
+      - TBOT_WEBSEARCH_TIMEZONE
       - LOG_LEVEL
     volumes:
       - ${TBOT_DATA_PATH}:/data

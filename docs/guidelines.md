@@ -2,7 +2,7 @@
 
 Engineering conventions for designing, implementing, and reviewing Go code in `ai-telegram-link`. These rules adapt practices from the benchmark Go projects cataloged in [go-design-references.md](go-design-references.md) (`benbjohnson/wtf`, `etcd-io/bbolt`, `google/go-github`, `tailscale/tailscale`, `ardanlabs/service`, `uber-go/guide`, `teivah/100-go-mistakes`, and the Go standard library) to this repository's actual stack and deployment footprint.
 
-> **Transition note:** Parts of the current codebase still contain legacy patterns (package-level globals, unchecked errors in `internal/handler`). Apply these guidelines to all new code and incrementally when refactoring existing packages.
+> **Transition note:** Parts of the current codebase still contain legacy patterns (package-level globals and test-stub vars targeted for Phase 3 DI). Apply these guidelines to all new code and incrementally when refactoring existing packages.
 
 ---
 
@@ -69,4 +69,4 @@ Engineering conventions for designing, implementing, and reviewing Go code in `a
 - **Duplication vs. coupling (Go Proverbs):** *"A little copying is better than a little dependency."* Reuse shared helpers when code shares the same domain invariant; accept small local copying when decoupling is cleaner. When two sites must stay in lockstep (e.g., command definitions, config keys, schema constants), enforce consistency with a **shared unit test** first, and fall back to a plain comment (`// Must stay in sync with <file/symbol>.`) only when a test is impractical.
 - **Required verification checks:**
   - Always run `go vet ./...`, `go test -race ./...`, and `golangci-lint run`.
-  - Let `.golangci.yml` and CI enforce mechanical rules (`govet`, `staticcheck`, `ineffassign`, `unused`, and staged `errcheck`/`revive`) rather than repeating lint rules in prose.
+  - Let `.golangci.yml` and CI enforce mechanical rules (`govet`, `staticcheck`, `ineffassign`, `unused`, `errcheck`, and staged `revive`) rather than repeating lint rules in prose.

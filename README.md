@@ -25,9 +25,18 @@ Set environment variables:
 ```bash
 export TBOT_TELEGRAM_KEY="123…"
 export TBOT_CHATGPT_KEY="sk-..."
-export TBOT_ALLOWED_USER_IDS="12345,67890"
+export TBOT_ALLOWED_USER_IDS="12345,67890" # required (fail-closed); or omit and set TBOT_ALLOW_ALL_USERS="true" for an open bot
 export LOG_LEVEL="info" # optional: debug, info, warn, error
+
+# Optional web search location localization (omitted from OpenAI requests when unset)
+export TBOT_WEBSEARCH_CITY="Oulu"
+export TBOT_WEBSEARCH_COUNTRY="FI"
+export TBOT_WEBSEARCH_TIMEZONE="Europe/Helsinki"
 ```
+
+> **Authorization & upgrade notes:**
+> - Startup fails closed unless `TBOT_ALLOWED_USER_IDS` contains at least one valid positive numeric Telegram user ID (any invalid or placeholder entry such as `--ABSENT--` is rejected), or `TBOT_ALLOW_ALL_USERS=true` is set explicitly without `TBOT_ALLOWED_USER_IDS`.
+> - Web search location is opt-in. Existing deployments with web search enabled on projects should set `TBOT_WEBSEARCH_CITY`, `TBOT_WEBSEARCH_COUNTRY`, and `TBOT_WEBSEARCH_TIMEZONE` if they want to preserve previous location localization (for example `Oulu` / `FI` / `Europe/Helsinki`).
 
 2.
 
@@ -94,14 +103,18 @@ go build -o tgptbot ./cmd/tgptbot
 
 1. Start or enter a **topic/thread**.
 
-2. As group admin, `@YourBot /settopic projectName`  
+2. As group admin, run `@YourBot /settopic projectName` or `/settopic@YourBot projectName` (or `/settopic projectName` if this is the only bot in the group)  
     → links this thread to that project.
 
-3. Any plain message you send now will be forwarded to ChatGPT (GPT-5 by default) using the global API key.
+3. Any plain message you send now will be forwarded to ChatGPT (GPT-5 by default) using the global API key. Concurrent requests in the same topic thread are queued in FIFO order so responses do not interleave.
 
 4. Bot replies in-thread.
 
-5. Use `/unsettopic` to disable.
+5. Use `/unsettopic` (or `@YourBot /unsettopic` / `/unsettopic@YourBot`) to disable.
+
+## Security Notes
+
+- **Photo attachment URLs:** Photo attachments currently pass Telegram's `FileDownloadLink` (which embeds the bot token in the download URL) directly to OpenAI's Responses API `ImageURL`. This is a known trade-off kept for simplicity and low memory overhead; avoid sharing bot tokens across untrusted third-party endpoints.
 
 ## Docker and AWS
 

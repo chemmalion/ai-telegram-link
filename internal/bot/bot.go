@@ -17,7 +17,9 @@ import (
 // Run starts the Telegram bot and listens for updates.
 func Run() {
 	logging.Init()
-	handler.Init()
+	if err := handler.Init(); err != nil {
+		logging.Log.Fatal().Err(err).Msg("handler init")
+	}
 	logging.Log.Info().Msg("starting bot")
 
 	// initialize storage
@@ -36,9 +38,15 @@ func Run() {
 		logging.Log.Fatal().Msg("TBOT_TELEGRAM_KEY env var is required")
 	}
 
-	b, err := tg.New(botToken, tg.WithDefaultHandler(func(ctx context.Context, b *tg.Bot, upd *models.Update) {
-		handler.HandleUpdate(ctx, b, upd)
-	}))
+	dispatcher := handler.NewDispatcher()
+	b, err := tg.New(
+		botToken,
+		tg.WithWorkers(1),
+		tg.WithNotAsyncHandlers(),
+		tg.WithDefaultHandler(func(ctx context.Context, b *tg.Bot, upd *models.Update) {
+			dispatcher.Dispatch(ctx, b, upd)
+		}),
+	)
 	if err != nil {
 		logging.Log.Fatal().Err(err).Msg("failed to create bot")
 	}
@@ -50,7 +58,9 @@ func Run() {
 	if err != nil {
 		logging.Log.Fatal().Err(err).Msg("failed to get bot info")
 	}
+	handler.SetBotUsername(me.Username)
 	logging.Log.Info().Str("event", "bot_start").Str("username", me.Username).Msg("bot started")
 
 	b.Start(ctx)
+	dispatcher.Wait()
 }

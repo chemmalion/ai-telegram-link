@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	tg "github.com/go-telegram/bot"
@@ -16,13 +17,41 @@ import (
 	"telegram-chatgpt-bot/internal/storage"
 )
 
-func TestChatName(t *testing.T) {
-	in := " Hello, World! @2024??"
-	got := chatName(in)
-	want := "Hello__World___2024__"
-	if got != want {
-		t.Fatalf("chatName(%q) = %q, want %q", in, got, want)
+func allowAllForTest(t *testing.T) {
+	t.Helper()
+	origUsers := allowedUsers
+	origAllowAll := allowAllUsers
+	allowedUsers = nil
+	allowAllUsers = true
+	t.Cleanup(func() {
+		allowedUsers = origUsers
+		allowAllUsers = origAllowAll
+	})
+}
+
+func resetPendingForTest(t *testing.T) {
+	t.Helper()
+	clear := func() {
+		pendingMu.Lock()
+		pendingActions = map[pendingKey]pendingAction{}
+		pendingMu.Unlock()
 	}
+	clear()
+	t.Cleanup(clear)
+}
+
+func peekPending(key pendingKey) (pendingAction, bool) {
+	pendingMu.Lock()
+	defer pendingMu.Unlock()
+	act, ok := pendingActions[key]
+	return act, ok
+}
+
+func setBotUsernameForTest(t *testing.T, name string) {
+	t.Helper()
+	orig := getBotUsername()
+	SetBotUsername(name)
+	t.Cleanup(func() { SetBotUsername(orig) })
 }
 
 func TestSplitMessage(t *testing.T) {
@@ -63,6 +92,203 @@ func TestParseCommand_OffsetNotZero(t *testing.T) {
 	}
 }
 
+func TestParseCommand_UTF16AndGroupSyntax(t *testing.T) {
+	cases := []struct {
+		name        string
+		botUsername string
+		msg         *models.Message
+		wantCmd     string
+		wantArgs    string
+		wantOK      bool
+	}{
+		{
+			name:        "native command with matching bot suffix",
+			botUsername: "chem_ai_bot",
+			msg: &models.Message{
+				Text: "/settopic@chem_ai_bot demo",
+				Entities: []models.MessageEntity{{
+					Type:   models.MessageEntityTypeBotCommand,
+					Offset: 0,
+					Length: len("/settopic@chem_ai_bot"),
+				}},
+			},
+			wantCmd:  "settopic",
+			wantArgs: "demo",
+			wantOK:   true,
+		},
+		{
+			name:        "native command case-insensitive bot suffix",
+			botUsername: "chem_ai_bot",
+			msg: &models.Message{
+				Text: "/SetTopic@CHEM_AI_BOT demo",
+				Entities: []models.MessageEntity{{
+					Type:   models.MessageEntityTypeBotCommand,
+					Offset: 0,
+					Length: len("/SetTopic@CHEM_AI_BOT"),
+				}},
+			},
+			wantCmd:  "settopic",
+			wantArgs: "demo",
+			wantOK:   true,
+		},
+		{
+			name:        "native command addressed to other bot ignored",
+			botUsername: "chem_ai_bot",
+			msg: &models.Message{
+				Text: "/settopic@other_bot demo",
+				Entities: []models.MessageEntity{{
+					Type:   models.MessageEntityTypeBotCommand,
+					Offset: 0,
+					Length: len("/settopic@other_bot"),
+				}},
+			},
+			wantOK: false,
+		},
+		{
+			name:        "native command strips suffix when bot username unset",
+			botUsername: "",
+			msg: &models.Message{
+				Text: "/settopic@any_bot demo",
+				Entities: []models.MessageEntity{{
+					Type:   models.MessageEntityTypeBotCommand,
+					Offset: 0,
+					Length: len("/settopic@any_bot"),
+				}},
+			},
+			wantCmd:  "settopic",
+			wantArgs: "demo",
+			wantOK:   true,
+		},
+		{
+			name:        "leading mention prefix matches bot username",
+			botUsername: "chem_ai_bot",
+			msg: &models.Message{
+				Text: "@chem_ai_bot /settopic demo",
+				Entities: []models.MessageEntity{
+					{Type: models.MessageEntityTypeMention, Offset: 0, Length: len("@chem_ai_bot")},
+					{Type: models.MessageEntityTypeBotCommand, Offset: len("@chem_ai_bot "), Length: len("/settopic")},
+				},
+			},
+			wantCmd:  "settopic",
+			wantArgs: "demo",
+			wantOK:   true,
+		},
+		{
+			name:        "leading mention with extra spaces and bot suffix",
+			botUsername: "chem_ai_bot",
+			msg: &models.Message{
+				Text: "@CHEM_AI_BOT   /settopic@chem_ai_bot demo",
+				Entities: []models.MessageEntity{
+					{Type: models.MessageEntityTypeMention, Offset: 0, Length: len("@CHEM_AI_BOT")},
+					{Type: models.MessageEntityTypeBotCommand, Offset: len("@CHEM_AI_BOT   "), Length: len("/settopic@chem_ai_bot")},
+				},
+			},
+			wantCmd:  "settopic",
+			wantArgs: "demo",
+			wantOK:   true,
+		},
+		{
+			name:        "leading mention for other bot ignored",
+			botUsername: "chem_ai_bot",
+			msg: &models.Message{
+				Text: "@other_bot /settopic demo",
+				Entities: []models.MessageEntity{
+					{Type: models.MessageEntityTypeMention, Offset: 0, Length: len("@other_bot")},
+					{Type: models.MessageEntityTypeBotCommand, Offset: len("@other_bot "), Length: len("/settopic")},
+				},
+			},
+			wantOK: false,
+		},
+		{
+			name:        "leading mention with command targeting other bot ignored",
+			botUsername: "chem_ai_bot",
+			msg: &models.Message{
+				Text: "@chem_ai_bot /settopic@other_bot demo",
+				Entities: []models.MessageEntity{
+					{Type: models.MessageEntityTypeMention, Offset: 0, Length: len("@chem_ai_bot")},
+					{Type: models.MessageEntityTypeBotCommand, Offset: len("@chem_ai_bot "), Length: len("/settopic@other_bot")},
+				},
+			},
+			wantOK: false,
+		},
+		{
+			name:        "leading mention with non-whitespace gap ignored",
+			botUsername: "chem_ai_bot",
+			msg: &models.Message{
+				Text: "@chem_ai_bot hi /settopic demo",
+				Entities: []models.MessageEntity{
+					{Type: models.MessageEntityTypeMention, Offset: 0, Length: len("@chem_ai_bot")},
+					{Type: models.MessageEntityTypeBotCommand, Offset: len("@chem_ai_bot hi "), Length: len("/settopic")},
+				},
+			},
+			wantOK: false,
+		},
+		{
+			name:        "leading mention ignored when bot username unset",
+			botUsername: "",
+			msg: &models.Message{
+				Text: "@chem_ai_bot /settopic demo",
+				Entities: []models.MessageEntity{
+					{Type: models.MessageEntityTypeMention, Offset: 0, Length: len("@chem_ai_bot")},
+					{Type: models.MessageEntityTypeBotCommand, Offset: len("@chem_ai_bot "), Length: len("/settopic")},
+				},
+			},
+			wantOK: false,
+		},
+		{
+			name:        "non-ASCII and emoji args preserved",
+			botUsername: "chem_ai_bot",
+			msg: &models.Message{
+				Text: "/newproject 🚀 проект",
+				Entities: []models.MessageEntity{{
+					Type:   models.MessageEntityTypeBotCommand,
+					Offset: 0,
+					Length: len("/newproject"),
+				}},
+			},
+			wantCmd:  "newproject",
+			wantArgs: "🚀 проект",
+			wantOK:   true,
+		},
+		{
+			name:        "out of bounds entity length does not panic",
+			botUsername: "chem_ai_bot",
+			msg: &models.Message{
+				Text: "/cmd",
+				Entities: []models.MessageEntity{{
+					Type:   models.MessageEntityTypeBotCommand,
+					Offset: 0,
+					Length: 99,
+				}},
+			},
+			wantOK: false,
+		},
+		{
+			name:        "mid-surrogate UTF-16 length does not panic",
+			botUsername: "chem_ai_bot",
+			msg: &models.Message{
+				Text: "😀/cmd",
+				Entities: []models.MessageEntity{{
+					Type:   models.MessageEntityTypeBotCommand,
+					Offset: 0,
+					Length: 1,
+				}},
+			},
+			wantOK: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			setBotUsernameForTest(t, tc.botUsername)
+			cmd, args, ok := parseCommand(tc.msg)
+			if ok != tc.wantOK || cmd != tc.wantCmd || args != tc.wantArgs {
+				t.Fatalf("parseCommand() = (%q, %q, %v), want (%q, %q, %v)", cmd, args, ok, tc.wantCmd, tc.wantArgs, tc.wantOK)
+			}
+		})
+	}
+}
+
 func TestSplitMessage_EmptyAndRunes(t *testing.T) {
 	if parts := splitMessage("", 10); parts != nil {
 		t.Fatalf("expected nil for empty input, got %v", parts)
@@ -71,14 +297,6 @@ func TestSplitMessage_EmptyAndRunes(t *testing.T) {
 	expected := []string{"αβ", "γ"}
 	if !reflect.DeepEqual(parts, expected) {
 		t.Fatalf("rune split got %v want %v", parts, expected)
-	}
-}
-
-func TestChatName_Truncate(t *testing.T) {
-	long := strings.Repeat("a", 70)
-	got := chatName(long)
-	if len(got) != 64 {
-		t.Fatalf("expected 64 chars, got %d", len(got))
 	}
 }
 
@@ -99,10 +317,151 @@ func TestReasoningEffortToConst(t *testing.T) {
 	}
 }
 
-type fakeBot struct{ sent []string }
+func TestInit_AuthValidation(t *testing.T) {
+	origKey := chatGPTKey
+	origUsers := allowedUsers
+	origAllowAll := allowAllUsers
+	origCity := webSearchCity
+	origCountry := webSearchCountry
+	origTZ := webSearchTimezone
+	t.Cleanup(func() {
+		chatGPTKey = origKey
+		allowedUsers = origUsers
+		allowAllUsers = origAllowAll
+		webSearchCity = origCity
+		webSearchCountry = origCountry
+		webSearchTimezone = origTZ
+	})
+
+	cases := []struct {
+		name         string
+		key          string
+		allowedIDs   string
+		allowAll     string
+		city         string
+		country      string
+		tz           string
+		wantErr      string
+		wantAllowAll bool
+		wantIDs      []int64
+	}{
+		{
+			name:    "missing chatgpt key",
+			key:     "",
+			wantErr: "TBOT_CHATGPT_KEY",
+		},
+		{
+			name:       "empty allowed users fails closed",
+			key:        "sk-test",
+			allowedIDs: "",
+			allowAll:   "",
+			wantErr:    "TBOT_ALLOWED_USER_IDS",
+		},
+		{
+			name:       "absent placeholder rejected",
+			key:        "sk-test",
+			allowedIDs: "--ABSENT--",
+			wantErr:    "invalid user id",
+		},
+		{
+			name:       "mixed valid and invalid ids rejected",
+			key:        "sk-test",
+			allowedIDs: "123,abc",
+			wantErr:    "invalid user id",
+		},
+		{
+			name:       "empty comma segment rejected",
+			key:        "sk-test",
+			allowedIDs: "123,,456",
+			wantErr:    "empty entry",
+		},
+		{
+			name:       "zero user id rejected",
+			key:        "sk-test",
+			allowedIDs: "0",
+			wantErr:    "invalid user id",
+		},
+		{
+			name:       "negative user id rejected",
+			key:        "sk-test",
+			allowedIDs: "-5",
+			wantErr:    "invalid user id",
+		},
+		{
+			name:       "invalid allow all value rejected",
+			key:        "sk-test",
+			allowedIDs: "",
+			allowAll:   "yes",
+			wantErr:    "TBOT_ALLOW_ALL_USERS",
+		},
+		{
+			name:       "both allow all and allowed ids rejected",
+			key:        "sk-test",
+			allowedIDs: "123",
+			allowAll:   "true",
+			wantErr:    "cannot be combined",
+		},
+		{
+			name:       "valid multiple user ids and websearch location",
+			key:        "sk-test",
+			allowedIDs: "123, 456",
+			city:       " Oulu ",
+			country:    " FI ",
+			tz:         " Europe/Helsinki ",
+			wantIDs:    []int64{123, 456},
+		},
+		{
+			name:         "valid explicit allow all users",
+			key:          "sk-test",
+			allowedIDs:   "",
+			allowAll:     "true",
+			wantAllowAll: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("TBOT_CHATGPT_KEY", tc.key)
+			t.Setenv("TBOT_ALLOWED_USER_IDS", tc.allowedIDs)
+			t.Setenv("TBOT_ALLOW_ALL_USERS", tc.allowAll)
+			t.Setenv("TBOT_WEBSEARCH_CITY", tc.city)
+			t.Setenv("TBOT_WEBSEARCH_COUNTRY", tc.country)
+			t.Setenv("TBOT_WEBSEARCH_TIMEZONE", tc.tz)
+
+			err := Init()
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("Init() err = %v, want substring %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Init() unexpected error: %v", err)
+			}
+			if allowAllUsers != tc.wantAllowAll {
+				t.Fatalf("allowAllUsers = %v, want %v", allowAllUsers, tc.wantAllowAll)
+			}
+			for _, id := range tc.wantIDs {
+				if !allowedUsers[id] {
+					t.Fatalf("expected user %d in allowedUsers", id)
+				}
+			}
+			if tc.city != "" && (webSearchCity != "Oulu" || webSearchCountry != "FI" || webSearchTimezone != "Europe/Helsinki") {
+				t.Fatalf("unexpected websearch config: %q %q %q", webSearchCity, webSearchCountry, webSearchTimezone)
+			}
+		})
+	}
+}
+
+type fakeBot struct {
+	mu   sync.Mutex
+	sent []string
+}
 
 func (f *fakeBot) SendMessage(ctx context.Context, params *tg.SendMessageParams) (*models.Message, error) {
+	f.mu.Lock()
 	f.sent = append(f.sent, params.Text)
+	f.mu.Unlock()
 	return &models.Message{ID: 1}, nil
 }
 
@@ -132,11 +491,16 @@ func cmdUpdate(text string) *models.Update {
 }
 
 func initStore(t *testing.T) {
+	t.Helper()
 	dir := t.TempDir()
 	if err := storage.Init(filepath.Join(dir, "test.db")); err != nil {
 		t.Fatalf("storage init: %v", err)
 	}
-	t.Cleanup(func() { storage.Close() })
+	t.Cleanup(func() {
+		if err := storage.Close(); err != nil {
+			t.Errorf("storage close: %v", err)
+		}
+	})
 }
 
 func TestHandleUpdate_IgnoresCallback(t *testing.T) {
@@ -157,10 +521,73 @@ func TestHandleUpdate_NoMessage(t *testing.T) {
 	}
 }
 
+func TestHandleUpdate_NilFromIgnored(t *testing.T) {
+	logging.Init()
+	for _, allowAll := range []bool{false, true} {
+		name := "fail-closed"
+		if allowAll {
+			name = "allow-all"
+		}
+		t.Run(name, func(t *testing.T) {
+			origUsers := allowedUsers
+			origAllowAll := allowAllUsers
+			allowedUsers = nil
+			allowAllUsers = allowAll
+			t.Cleanup(func() {
+				allowedUsers = origUsers
+				allowAllUsers = origAllowAll
+			})
+
+			b := &fakeBot{}
+			upd := &models.Update{Message: &models.Message{
+				Text: "channel post",
+				Chat: models.Chat{ID: 1},
+				From: nil,
+			}}
+			HandleUpdate(context.Background(), b, upd)
+			if len(b.sent) != 0 {
+				t.Fatalf("expected nil-sender message to be ignored, got %v", b.sent)
+			}
+		})
+	}
+}
+
+func TestHandleUpdate_FailClosedByDefault(t *testing.T) {
+	logging.Init()
+	origUsers := allowedUsers
+	origAllowAll := allowAllUsers
+	allowedUsers = nil
+	allowAllUsers = false
+	t.Cleanup(func() {
+		allowedUsers = origUsers
+		allowAllUsers = origAllowAll
+	})
+
+	b := &fakeBot{}
+	called := false
+	orig := saveProject
+	saveProject = func(name string) error { called = true; return nil }
+	defer func() { saveProject = orig }()
+
+	HandleUpdate(context.Background(), b, cmdUpdate("/newproject demo"))
+	if called {
+		t.Fatal("saveProject should not be called when auth is unconfigured")
+	}
+	if len(b.sent) != 1 || !strings.Contains(b.sent[0], "configured to work only") {
+		t.Fatalf("unexpected messages: %v", b.sent)
+	}
+}
+
 func TestHandleUpdate_AllowedUsers(t *testing.T) {
 	logging.Init()
+	origUsers := allowedUsers
+	origAllowAll := allowAllUsers
 	allowedUsers = map[int64]bool{1: true}
-	t.Cleanup(func() { allowedUsers = nil })
+	allowAllUsers = false
+	t.Cleanup(func() {
+		allowedUsers = origUsers
+		allowAllUsers = origAllowAll
+	})
 
 	t.Run("unauthorized", func(t *testing.T) {
 		b := &fakeBot{}
@@ -207,6 +634,7 @@ func TestHandleUpdate_AllowedUsers(t *testing.T) {
 
 func TestHandleUpdateNewProject_MissingName(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
 	b := &fakeBot{}
 	upd := &models.Update{Message: &models.Message{
 		Text:     "/newproject",
@@ -222,6 +650,7 @@ func TestHandleUpdateNewProject_MissingName(t *testing.T) {
 
 func TestHandleUpdateNewProject_SaveError(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
 	b := &fakeBot{}
 	orig := saveProject
 	saveProject = func(name string) error { return fmt.Errorf("boom") }
@@ -240,10 +669,8 @@ func TestHandleUpdateNewProject_SaveError(t *testing.T) {
 
 func TestHandleUpdateNewProject_Success(t *testing.T) {
 	logging.Init()
-	dir := t.TempDir()
-	if err := storage.Init(filepath.Join(dir, "test.db")); err != nil {
-		t.Fatalf("storage init: %v", err)
-	}
+	allowAllForTest(t)
+	initStore(t)
 	b := &fakeBot{}
 	upd := &models.Update{Message: &models.Message{
 		Text: "/newproject demo",
@@ -267,6 +694,7 @@ func TestHandleUpdateNewProject_Success(t *testing.T) {
 
 func TestHandleUpdateSetTopic(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
 	t.Run("usage", func(t *testing.T) {
 		b := &fakeBot{}
 		upd := &models.Update{Message: &models.Message{
@@ -340,6 +768,7 @@ func TestHandleUpdateSetTopic(t *testing.T) {
 
 func TestHandleUpdateUnsetTopic(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
 	t.Run("usage", func(t *testing.T) {
 		b := &fakeBot{}
 		upd := &models.Update{Message: &models.Message{
@@ -393,6 +822,7 @@ func TestHandleUpdateUnsetTopic(t *testing.T) {
 
 func TestHandleUpdateSetModel(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
 	t.Run("usage", func(t *testing.T) {
 		b := &fakeBot{}
 		upd := cmdUpdate("/setmodel")
@@ -414,15 +844,16 @@ func TestHandleUpdateSetModel(t *testing.T) {
 
 	t.Run("success", func(t *testing.T) {
 		initStore(t)
+		resetPendingForTest(t)
 		if err := storage.SaveProject("demo"); err != nil {
 			t.Fatalf("save project: %v", err)
 		}
-		pendingModel = map[int64]string{}
 		b := &fakeBot{}
 		upd := cmdUpdate("/setmodel demo")
 		HandleUpdate(context.Background(), b, upd)
-		if pendingModel[1] != "demo" {
-			t.Fatalf("pendingModel not set: %v", pendingModel)
+		act, ok := peekPending(pendingKey{chatID: 1, topicID: 0, userID: 1})
+		if !ok || act.kind != pendingKindModel || act.project != "demo" {
+			t.Fatalf("pending model not set: %+v %v", act, ok)
 		}
 		if len(b.sent) != 1 || b.sent[0] != "Enter model name" {
 			t.Fatalf("unexpected messages: %v", b.sent)
@@ -432,6 +863,7 @@ func TestHandleUpdateSetModel(t *testing.T) {
 
 func TestHandleUpdateSetRule(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
 	t.Run("usage", func(t *testing.T) {
 		b := &fakeBot{}
 		upd := cmdUpdate("/setrule")
@@ -453,15 +885,16 @@ func TestHandleUpdateSetRule(t *testing.T) {
 
 	t.Run("success", func(t *testing.T) {
 		initStore(t)
+		resetPendingForTest(t)
 		if err := storage.SaveProject("demo"); err != nil {
 			t.Fatalf("save project: %v", err)
 		}
-		pendingRule = map[int64]string{}
 		b := &fakeBot{}
 		upd := cmdUpdate("/setrule demo")
 		HandleUpdate(context.Background(), b, upd)
-		if pendingRule[1] != "demo" {
-			t.Fatalf("pendingRule not set: %v", pendingRule)
+		act, ok := peekPending(pendingKey{chatID: 1, topicID: 0, userID: 1})
+		if !ok || act.kind != pendingKindRule || act.project != "demo" {
+			t.Fatalf("pending rule not set: %+v %v", act, ok)
 		}
 		if len(b.sent) != 1 || b.sent[0] != "Enter your custom instruction" {
 			t.Fatalf("unexpected messages: %v", b.sent)
@@ -471,6 +904,7 @@ func TestHandleUpdateSetRule(t *testing.T) {
 
 func TestHandleUpdateShowRule(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
 	t.Run("usage", func(t *testing.T) {
 		b := &fakeBot{}
 		upd := cmdUpdate("/showrule")
@@ -514,6 +948,7 @@ func TestHandleUpdateShowRule(t *testing.T) {
 
 func TestHandleUpdateWebSearch(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
 	t.Run("usage", func(t *testing.T) {
 		b := &fakeBot{}
 		upd := cmdUpdate("/websearch")
@@ -550,6 +985,7 @@ func TestHandleUpdateWebSearch(t *testing.T) {
 
 func TestHandleUpdateSetWebSearch(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
 	t.Run("usage", func(t *testing.T) {
 		b := &fakeBot{}
 		upd := cmdUpdate("/setwebsearch")
@@ -571,15 +1007,16 @@ func TestHandleUpdateSetWebSearch(t *testing.T) {
 
 	t.Run("success", func(t *testing.T) {
 		initStore(t)
+		resetPendingForTest(t)
 		if err := storage.SaveProject("demo"); err != nil {
 			t.Fatalf("save project: %v", err)
 		}
-		pendingWebSearch = map[int64]string{}
 		b := &fakeBot{}
 		upd := cmdUpdate("/setwebsearch demo")
 		HandleUpdate(context.Background(), b, upd)
-		if pendingWebSearch[1] != "demo" {
-			t.Fatalf("pendingWebSearch not set: %v", pendingWebSearch)
+		act, ok := peekPending(pendingKey{chatID: 1, topicID: 0, userID: 1})
+		if !ok || act.kind != pendingKindWebSearch || act.project != "demo" {
+			t.Fatalf("pending websearch not set: %+v %v", act, ok)
 		}
 		want := "Enter web search setting (high, medium, low, off)."
 		if len(b.sent) != 1 || b.sent[0] != want {
@@ -590,6 +1027,7 @@ func TestHandleUpdateSetWebSearch(t *testing.T) {
 
 func TestHandleUpdateReasoning(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
 	t.Run("usage", func(t *testing.T) {
 		b := &fakeBot{}
 		upd := cmdUpdate("/reasoning")
@@ -626,6 +1064,7 @@ func TestHandleUpdateReasoning(t *testing.T) {
 
 func TestHandleUpdateSetReasoning(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
 	t.Run("usage", func(t *testing.T) {
 		b := &fakeBot{}
 		upd := cmdUpdate("/setreasoning")
@@ -647,15 +1086,16 @@ func TestHandleUpdateSetReasoning(t *testing.T) {
 
 	t.Run("success", func(t *testing.T) {
 		initStore(t)
+		resetPendingForTest(t)
 		if err := storage.SaveProject("demo"); err != nil {
 			t.Fatalf("save project: %v", err)
 		}
-		pendingReasoning = map[int64]string{}
 		b := &fakeBot{}
 		upd := cmdUpdate("/setreasoning demo")
 		HandleUpdate(context.Background(), b, upd)
-		if pendingReasoning[1] != "demo" {
-			t.Fatalf("pendingReasoning not set: %v", pendingReasoning)
+		act, ok := peekPending(pendingKey{chatID: 1, topicID: 0, userID: 1})
+		if !ok || act.kind != pendingKindReasoning || act.project != "demo" {
+			t.Fatalf("pending reasoning not set: %+v %v", act, ok)
 		}
 		want := "Enter reasoning effort (minimal, low, medium, high)."
 		if len(b.sent) != 1 || b.sent[0] != want {
@@ -666,6 +1106,7 @@ func TestHandleUpdateSetReasoning(t *testing.T) {
 
 func TestHandleUpdateTranscribe(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
 	t.Run("usage", func(t *testing.T) {
 		b := &fakeBot{}
 		upd := cmdUpdate("/transcribe")
@@ -702,6 +1143,7 @@ func TestHandleUpdateTranscribe(t *testing.T) {
 
 func TestHandleUpdateSetTranscribe(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
 	t.Run("usage", func(t *testing.T) {
 		b := &fakeBot{}
 		upd := cmdUpdate("/settranscribe")
@@ -723,15 +1165,16 @@ func TestHandleUpdateSetTranscribe(t *testing.T) {
 
 	t.Run("success", func(t *testing.T) {
 		initStore(t)
+		resetPendingForTest(t)
 		if err := storage.SaveProject("demo"); err != nil {
 			t.Fatalf("save project: %v", err)
 		}
-		pendingTranscribe = map[int64]string{}
 		b := &fakeBot{}
 		upd := cmdUpdate("/settranscribe demo")
 		HandleUpdate(context.Background(), b, upd)
-		if pendingTranscribe[1] != "demo" {
-			t.Fatalf("pendingTranscribe not set: %v", pendingTranscribe)
+		act, ok := peekPending(pendingKey{chatID: 1, topicID: 0, userID: 1})
+		if !ok || act.kind != pendingKindTranscribe || act.project != "demo" {
+			t.Fatalf("pending transcribe not set: %+v %v", act, ok)
 		}
 		want := "Enable audio transcription? (on, off)"
 		if len(b.sent) != 1 || b.sent[0] != want {
@@ -742,6 +1185,7 @@ func TestHandleUpdateSetTranscribe(t *testing.T) {
 
 func TestHandleUpdateHistory(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
 	t.Run("usage", func(t *testing.T) {
 		b := &fakeBot{}
 		upd := cmdUpdate("/history")
@@ -769,8 +1213,12 @@ func TestHandleUpdateHistory(t *testing.T) {
 		if err := storage.SaveHistoryLimit("demo", 5); err != nil {
 			t.Fatalf("save limit: %v", err)
 		}
-		storage.AddHistoryMessage("demo", storage.HistoryMessage{When: 1, Content: "hi"})
-		storage.AddHistoryMessage("demo", storage.HistoryMessage{When: 2, Content: "there"})
+		if err := storage.AddHistoryMessage("demo", storage.HistoryMessage{When: 1, Content: "hi"}); err != nil {
+			t.Fatalf("add history: %v", err)
+		}
+		if err := storage.AddHistoryMessage("demo", storage.HistoryMessage{When: 2, Content: "there"}); err != nil {
+			t.Fatalf("add history: %v", err)
+		}
 		b := &fakeBot{}
 		upd := cmdUpdate("/history demo")
 		HandleUpdate(context.Background(), b, upd)
@@ -783,6 +1231,7 @@ func TestHandleUpdateHistory(t *testing.T) {
 
 func TestHandleUpdateHistoryMessages(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
 	t.Run("usage", func(t *testing.T) {
 		b := &fakeBot{}
 		upd := cmdUpdate("/historymessages")
@@ -820,8 +1269,12 @@ func TestHandleUpdateHistoryMessages(t *testing.T) {
 		if err := storage.SaveProject("demo"); err != nil {
 			t.Fatalf("save project: %v", err)
 		}
-		storage.AddHistoryMessage("demo", storage.HistoryMessage{When: 0, WhoName: "Alice", Content: "hello"})
-		storage.AddHistoryMessage("demo", storage.HistoryMessage{When: 1, WhoName: "Bob", Content: "world"})
+		if err := storage.AddHistoryMessage("demo", storage.HistoryMessage{When: 0, WhoName: "Alice", Content: "hello"}); err != nil {
+			t.Fatalf("add history: %v", err)
+		}
+		if err := storage.AddHistoryMessage("demo", storage.HistoryMessage{When: 1, WhoName: "Bob", Content: "world"}); err != nil {
+			t.Fatalf("add history: %v", err)
+		}
 		b := &fakeBot{}
 		upd := cmdUpdate("/historymessages demo")
 		HandleUpdate(context.Background(), b, upd)
@@ -833,6 +1286,7 @@ func TestHandleUpdateHistoryMessages(t *testing.T) {
 
 func TestHandleUpdateSetHistoryLimit(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
 	t.Run("usage", func(t *testing.T) {
 		b := &fakeBot{}
 		upd := cmdUpdate("/sethistorylimit")
@@ -854,15 +1308,16 @@ func TestHandleUpdateSetHistoryLimit(t *testing.T) {
 
 	t.Run("success", func(t *testing.T) {
 		initStore(t)
+		resetPendingForTest(t)
 		if err := storage.SaveProject("demo"); err != nil {
 			t.Fatalf("save project: %v", err)
 		}
-		pendingHistLimit = map[int64]string{}
 		b := &fakeBot{}
 		upd := cmdUpdate("/sethistorylimit demo")
 		HandleUpdate(context.Background(), b, upd)
-		if pendingHistLimit[1] != "demo" {
-			t.Fatalf("pendingHistLimit not set: %v", pendingHistLimit)
+		act, ok := peekPending(pendingKey{chatID: 1, topicID: 0, userID: 1})
+		if !ok || act.kind != pendingKindHistLimit || act.project != "demo" {
+			t.Fatalf("pending history limit not set: %+v %v", act, ok)
 		}
 		want := "Enter new history limit (0 to disable)."
 		if len(b.sent) != 1 || b.sent[0] != want {
@@ -873,6 +1328,7 @@ func TestHandleUpdateSetHistoryLimit(t *testing.T) {
 
 func TestHandleUpdateClearHistory(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
 	t.Run("usage", func(t *testing.T) {
 		b := &fakeBot{}
 		upd := cmdUpdate("/clearhistory")
@@ -894,17 +1350,22 @@ func TestHandleUpdateClearHistory(t *testing.T) {
 
 	t.Run("success", func(t *testing.T) {
 		initStore(t)
+		resetPendingForTest(t)
 		if err := storage.SaveProject("demo"); err != nil {
 			t.Fatalf("save project: %v", err)
 		}
-		storage.AddHistoryMessage("demo", storage.HistoryMessage{When: 1, Content: "hi"})
-		storage.AddHistoryMessage("demo", storage.HistoryMessage{When: 2, Content: "there"})
-		pendingClearHist = map[int64]string{}
+		if err := storage.AddHistoryMessage("demo", storage.HistoryMessage{When: 1, Content: "hi"}); err != nil {
+			t.Fatalf("add history: %v", err)
+		}
+		if err := storage.AddHistoryMessage("demo", storage.HistoryMessage{When: 2, Content: "there"}); err != nil {
+			t.Fatalf("add history: %v", err)
+		}
 		b := &fakeBot{}
 		upd := cmdUpdate("/clearhistory demo")
 		HandleUpdate(context.Background(), b, upd)
-		if pendingClearHist[1] != "demo" {
-			t.Fatalf("pendingClearHist not set: %v", pendingClearHist)
+		act, ok := peekPending(pendingKey{chatID: 1, topicID: 0, userID: 1})
+		if !ok || act.kind != pendingKindClearHist || act.project != "demo" {
+			t.Fatalf("pending clear history not set: %+v %v", act, ok)
 		}
 		if len(b.sent) != 1 || !strings.Contains(b.sent[0], "The 2 messages will be removed") {
 			t.Fatalf("unexpected messages: %v", b.sent)
@@ -914,6 +1375,7 @@ func TestHandleUpdateClearHistory(t *testing.T) {
 
 func TestHandleUpdateListProjects(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
 	initStore(t)
 	if err := storage.SaveProject("a"); err != nil {
 		t.Fatalf("save project: %v", err)
@@ -931,23 +1393,27 @@ func TestHandleUpdateListProjects(t *testing.T) {
 
 func TestPendingModel(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
+	key := pendingKey{chatID: 1, topicID: 0, userID: 1}
 
 	t.Run("other user ignored", func(t *testing.T) {
 		initStore(t)
-		pendingModel = map[int64]string{1: "demo"}
+		resetPendingForTest(t)
+		setPending(key, pendingAction{kind: pendingKindModel, project: "demo"})
 		b := &fakeBot{}
 		upd := &models.Update{Message: &models.Message{Text: "gpt", Chat: models.Chat{ID: 1}, From: &models.User{ID: 2}}}
 		HandleUpdate(context.Background(), b, upd)
 		if len(b.sent) != 0 {
 			t.Fatalf("unexpected messages: %v", b.sent)
 		}
-		if pendingModel[1] != "demo" {
-			t.Fatalf("pendingModel modified: %v", pendingModel)
+		if act, ok := peekPending(key); !ok || act.project != "demo" {
+			t.Fatalf("pendingModel modified: %+v %v", act, ok)
 		}
 	})
 
 	t.Run("save error", func(t *testing.T) {
-		pendingModel = map[int64]string{1: "demo"}
+		resetPendingForTest(t)
+		setPending(key, pendingAction{kind: pendingKindModel, project: "demo"})
 		orig := saveProjectModel
 		saveProjectModel = func(name, model string) error { return fmt.Errorf("boom") }
 		defer func() { saveProjectModel = orig }()
@@ -957,13 +1423,14 @@ func TestPendingModel(t *testing.T) {
 		if len(b.sent) != 1 || !strings.Contains(b.sent[0], "Save error: boom") {
 			t.Fatalf("unexpected messages: %v", b.sent)
 		}
-		if _, ok := pendingModel[1]; ok {
-			t.Fatalf("pendingModel not cleared: %v", pendingModel)
+		if _, ok := peekPending(key); ok {
+			t.Fatal("pendingModel not cleared")
 		}
 	})
 
 	t.Run("success", func(t *testing.T) {
-		pendingModel = map[int64]string{1: "demo"}
+		resetPendingForTest(t)
+		setPending(key, pendingAction{kind: pendingKindModel, project: "demo"})
 		called := false
 		orig := saveProjectModel
 		saveProjectModel = func(name, model string) error {
@@ -984,17 +1451,20 @@ func TestPendingModel(t *testing.T) {
 		if len(b.sent) != 1 || b.sent[0] != want {
 			t.Fatalf("unexpected messages: %v", b.sent)
 		}
-		if _, ok := pendingModel[1]; ok {
-			t.Fatalf("pendingModel not cleared: %v", pendingModel)
+		if _, ok := peekPending(key); ok {
+			t.Fatal("pendingModel not cleared")
 		}
 	})
 }
 
 func TestPendingRule(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
+	key := pendingKey{chatID: 1, topicID: 0, userID: 1}
 
 	t.Run("save error", func(t *testing.T) {
-		pendingRule = map[int64]string{1: "demo"}
+		resetPendingForTest(t)
+		setPending(key, pendingAction{kind: pendingKindRule, project: "demo"})
 		orig := saveProjectInstruction
 		saveProjectInstruction = func(name, instr string) error { return fmt.Errorf("boom") }
 		defer func() { saveProjectInstruction = orig }()
@@ -1004,13 +1474,14 @@ func TestPendingRule(t *testing.T) {
 		if len(b.sent) != 1 || !strings.Contains(b.sent[0], "Save error: boom") {
 			t.Fatalf("unexpected messages: %v", b.sent)
 		}
-		if _, ok := pendingRule[1]; ok {
-			t.Fatalf("pendingRule not cleared: %v", pendingRule)
+		if _, ok := peekPending(key); ok {
+			t.Fatal("pendingRule not cleared")
 		}
 	})
 
 	t.Run("success", func(t *testing.T) {
-		pendingRule = map[int64]string{1: "demo"}
+		resetPendingForTest(t)
+		setPending(key, pendingAction{kind: pendingKindRule, project: "demo"})
 		called := false
 		orig := saveProjectInstruction
 		saveProjectInstruction = func(name, instr string) error {
@@ -1030,17 +1501,20 @@ func TestPendingRule(t *testing.T) {
 		if len(b.sent) != 1 || b.sent[0] != "Instruction saved." {
 			t.Fatalf("unexpected messages: %v", b.sent)
 		}
-		if _, ok := pendingRule[1]; ok {
-			t.Fatalf("pendingRule not cleared: %v", pendingRule)
+		if _, ok := peekPending(key); ok {
+			t.Fatal("pendingRule not cleared")
 		}
 	})
 }
 
 func TestPendingWebSearch(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
+	key := pendingKey{chatID: 1, topicID: 0, userID: 1}
 
 	t.Run("invalid option", func(t *testing.T) {
-		pendingWebSearch = map[int64]string{1: "demo"}
+		resetPendingForTest(t)
+		setPending(key, pendingAction{kind: pendingKindWebSearch, project: "demo"})
 		called := false
 		orig := saveProjectWebSearch
 		saveProjectWebSearch = func(name, setting string) error { called = true; return nil }
@@ -1058,7 +1532,8 @@ func TestPendingWebSearch(t *testing.T) {
 	})
 
 	t.Run("valid option", func(t *testing.T) {
-		pendingWebSearch = map[int64]string{1: "demo"}
+		resetPendingForTest(t)
+		setPending(key, pendingAction{kind: pendingKindWebSearch, project: "demo"})
 		var gotName, gotSetting string
 		orig := saveProjectWebSearch
 		saveProjectWebSearch = func(name, setting string) error { gotName, gotSetting = name, setting; return nil }
@@ -1078,9 +1553,12 @@ func TestPendingWebSearch(t *testing.T) {
 
 func TestPendingReasoning(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
+	key := pendingKey{chatID: 1, topicID: 0, userID: 1}
 
 	t.Run("invalid option", func(t *testing.T) {
-		pendingReasoning = map[int64]string{1: "demo"}
+		resetPendingForTest(t)
+		setPending(key, pendingAction{kind: pendingKindReasoning, project: "demo"})
 		called := false
 		orig := saveProjectReasoning
 		saveProjectReasoning = func(name, effort string) error { called = true; return nil }
@@ -1098,7 +1576,8 @@ func TestPendingReasoning(t *testing.T) {
 	})
 
 	t.Run("valid option", func(t *testing.T) {
-		pendingReasoning = map[int64]string{1: "demo"}
+		resetPendingForTest(t)
+		setPending(key, pendingAction{kind: pendingKindReasoning, project: "demo"})
 		var gotName, gotEffort string
 		orig := saveProjectReasoning
 		saveProjectReasoning = func(name, effort string) error { gotName, gotEffort = name, effort; return nil }
@@ -1118,9 +1597,12 @@ func TestPendingReasoning(t *testing.T) {
 
 func TestPendingTranscribe(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
+	key := pendingKey{chatID: 1, topicID: 0, userID: 1}
 
 	t.Run("invalid option", func(t *testing.T) {
-		pendingTranscribe = map[int64]string{1: "demo"}
+		resetPendingForTest(t)
+		setPending(key, pendingAction{kind: pendingKindTranscribe, project: "demo"})
 		called := false
 		orig := saveProjectTranscribe
 		saveProjectTranscribe = func(name, setting string) error { called = true; return nil }
@@ -1138,7 +1620,8 @@ func TestPendingTranscribe(t *testing.T) {
 	})
 
 	t.Run("valid option", func(t *testing.T) {
-		pendingTranscribe = map[int64]string{1: "demo"}
+		resetPendingForTest(t)
+		setPending(key, pendingAction{kind: pendingKindTranscribe, project: "demo"})
 		var gotName, gotSetting string
 		orig := saveProjectTranscribe
 		saveProjectTranscribe = func(name, setting string) error { gotName, gotSetting = name, setting; return nil }
@@ -1158,9 +1641,12 @@ func TestPendingTranscribe(t *testing.T) {
 
 func TestPendingHistoryLimit(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
+	key := pendingKey{chatID: 1, topicID: 0, userID: 1}
 
 	t.Run("non-numeric", func(t *testing.T) {
-		pendingHistLimit = map[int64]string{1: "demo"}
+		resetPendingForTest(t)
+		setPending(key, pendingAction{kind: pendingKindHistLimit, project: "demo"})
 		called := false
 		orig := saveHistoryLimit
 		saveHistoryLimit = func(name string, limit int) error { called = true; return nil }
@@ -1178,7 +1664,8 @@ func TestPendingHistoryLimit(t *testing.T) {
 	})
 
 	t.Run("negative", func(t *testing.T) {
-		pendingHistLimit = map[int64]string{1: "demo"}
+		resetPendingForTest(t)
+		setPending(key, pendingAction{kind: pendingKindHistLimit, project: "demo"})
 		called := false
 		orig := saveHistoryLimit
 		saveHistoryLimit = func(name string, limit int) error { called = true; return nil }
@@ -1196,7 +1683,8 @@ func TestPendingHistoryLimit(t *testing.T) {
 	})
 
 	t.Run("save error", func(t *testing.T) {
-		pendingHistLimit = map[int64]string{1: "demo"}
+		resetPendingForTest(t)
+		setPending(key, pendingAction{kind: pendingKindHistLimit, project: "demo"})
 		orig := saveHistoryLimit
 		saveHistoryLimit = func(name string, limit int) error { return fmt.Errorf("boom") }
 		defer func() { saveHistoryLimit = orig }()
@@ -1209,7 +1697,8 @@ func TestPendingHistoryLimit(t *testing.T) {
 	})
 
 	t.Run("success", func(t *testing.T) {
-		pendingHistLimit = map[int64]string{1: "demo"}
+		resetPendingForTest(t)
+		setPending(key, pendingAction{kind: pendingKindHistLimit, project: "demo"})
 		var gotName string
 		var gotLimit int
 		orig := saveHistoryLimit
@@ -1230,9 +1719,12 @@ func TestPendingHistoryLimit(t *testing.T) {
 
 func TestPendingClearHistory(t *testing.T) {
 	logging.Init()
+	allowAllForTest(t)
+	key := pendingKey{chatID: 1, topicID: 0, userID: 1}
 
 	t.Run("cancel", func(t *testing.T) {
-		pendingClearHist = map[int64]string{1: "demo"}
+		resetPendingForTest(t)
+		setPending(key, pendingAction{kind: pendingKindClearHist, project: "demo"})
 		called := false
 		orig := clearProjectHistory
 		clearProjectHistory = func(name string) (int, error) { called = true; return 0, nil }
@@ -1249,7 +1741,8 @@ func TestPendingClearHistory(t *testing.T) {
 	})
 
 	t.Run("error", func(t *testing.T) {
-		pendingClearHist = map[int64]string{1: "demo"}
+		resetPendingForTest(t)
+		setPending(key, pendingAction{kind: pendingKindClearHist, project: "demo"})
 		orig := clearProjectHistory
 		clearProjectHistory = func(name string) (int, error) { return 0, fmt.Errorf("boom") }
 		defer func() { clearProjectHistory = orig }()
@@ -1262,7 +1755,8 @@ func TestPendingClearHistory(t *testing.T) {
 	})
 
 	t.Run("success", func(t *testing.T) {
-		pendingClearHist = map[int64]string{1: "demo"}
+		resetPendingForTest(t)
+		setPending(key, pendingAction{kind: pendingKindClearHist, project: "demo"})
 		var gotName string
 		orig := clearProjectHistory
 		clearProjectHistory = func(name string) (int, error) { gotName = name; return 3, nil }
@@ -1278,4 +1772,77 @@ func TestPendingClearHistory(t *testing.T) {
 			t.Fatalf("unexpected messages: %v", b.sent)
 		}
 	})
+}
+
+func TestPendingState_ScopedByThreadAndUserAndOverwrites(t *testing.T) {
+	logging.Init()
+	allowAllForTest(t)
+	initStore(t)
+	resetPendingForTest(t)
+	if err := storage.SaveProject("demo"); err != nil {
+		t.Fatalf("save project: %v", err)
+	}
+
+	// Private chat pending prompt does not swallow message in another chat/topic.
+	b := &fakeBot{}
+	privateCmd := &models.Update{Message: &models.Message{
+		Text:     "/setmodel demo",
+		Entities: []models.MessageEntity{{Type: models.MessageEntityTypeBotCommand, Offset: 0, Length: len("/setmodel")}},
+		Chat:     models.Chat{ID: 10},
+		From:     &models.User{ID: 1},
+	}}
+	HandleUpdate(context.Background(), b, privateCmd)
+
+	groupMsg := &models.Update{Message: &models.Message{
+		Text:            "not-a-model",
+		Chat:            models.Chat{ID: 20},
+		MessageThreadID: 5,
+		From:            &models.User{ID: 1},
+	}}
+	HandleUpdate(context.Background(), b, groupMsg)
+	if act, ok := peekPending(pendingKey{chatID: 10, topicID: 0, userID: 1}); !ok || act.kind != pendingKindModel {
+		t.Fatalf("private pending prompt should remain untouched, got %+v %v", act, ok)
+	}
+
+	// Second /set* command in the same (chatID, topicID, userID) replaces the first cleanly.
+	privateRuleCmd := &models.Update{Message: &models.Message{
+		Text:     "/setrule demo",
+		Entities: []models.MessageEntity{{Type: models.MessageEntityTypeBotCommand, Offset: 0, Length: len("/setrule")}},
+		Chat:     models.Chat{ID: 10},
+		From:     &models.User{ID: 1},
+	}}
+	HandleUpdate(context.Background(), b, privateRuleCmd)
+
+	reply := &models.Update{Message: &models.Message{
+		Text: "be concise",
+		Chat: models.Chat{ID: 10},
+		From: &models.User{ID: 1},
+	}}
+	HandleUpdate(context.Background(), b, reply)
+
+	instr, err := storage.LoadProjectInstruction("demo")
+	if err != nil || instr != "be concise" {
+		t.Fatalf("expected instruction 'be concise', got %q (err=%v)", instr, err)
+	}
+	if _, err := storage.LoadProjectModel("demo"); err == nil {
+		t.Fatal("model should not have been set when /setrule replaced /setmodel")
+	}
+
+	// Concurrent /set* commands across users pass -race cleanly.
+	var wg sync.WaitGroup
+	for uid := int64(1); uid <= 10; uid++ {
+		wg.Add(1)
+		go func(id int64) {
+			defer wg.Done()
+			bot := &fakeBot{}
+			u := &models.Update{Message: &models.Message{
+				Text:     "/setmodel demo",
+				Entities: []models.MessageEntity{{Type: models.MessageEntityTypeBotCommand, Offset: 0, Length: len("/setmodel")}},
+				Chat:     models.Chat{ID: 100},
+				From:     &models.User{ID: id},
+			}}
+			HandleUpdate(context.Background(), bot, u)
+		}(uid)
+	}
+	wg.Wait()
 }
