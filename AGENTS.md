@@ -7,13 +7,11 @@ Repository instructions for AI coding agents working on `ai-telegram-link` (modu
 Run from the repository root:
 
 - Build binary: `go build -o tgptbot ./cmd/tgptbot`
-- Run unit tests: `go test ./...`
-- Run single test: `go test -run TestName ./internal/handler`
+- Run unit tests (with race detector): `go test -race ./...`
+- Run single test: `go test -race -run TestName ./internal/handler`
 - Static vet: `go vet ./...`
 - Lint (golangci-lint v2): `golangci-lint run`
 - Verify linter config: `golangci-lint config verify`
-
-> **Race detector note:** `go test -race ./...` currently crashes inside archived `github.com/boltdb/bolt@v1.3.1` (`Bucket.write`, `checkptr` fatal error). Race testing becomes mandatory once storage migrates to `go.etcd.io/bbolt`.
 
 ## Architecture & Package Map
 
@@ -22,7 +20,6 @@ Run from the repository root:
 - `internal/handler/` — Telegram update routing, commands, interactive pending state, OpenAI Responses/Whisper calls, and message chunking.
 - `internal/storage/` — BoltDB persistence (`bot.db`) for projects, topic mappings, per-project settings, and message history.
 - `internal/logging/` — `zerolog` structured logger and request-context helpers (`trace_id`, `user_id`).
-- `internal/crypt/` — AES-GCM helper (initialized at startup; currently unused at runtime).
 - `docs/` — Engineering guidelines and Go design reference material.
 
 ## Non-Negotiable Invariants

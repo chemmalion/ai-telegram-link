@@ -26,31 +26,39 @@ func Init() {
 	Log = zerolog.New(os.Stdout).Level(level).With().Timestamp().Logger()
 }
 
+type loggerKey struct{}
+
 // Context returns a new context with a request scoped logger containing a
 // generated trace_id field.
 func Context(ctx context.Context) context.Context {
 	logger := Log.With().Str("trace_id", uuid.NewString()).Logger()
-	return logger.WithContext(ctx)
+	return context.WithValue(ctx, loggerKey{}, &logger)
 }
 
 // WithUser attaches the user id to the logger stored in ctx.
 func WithUser(ctx context.Context, userID int64) context.Context {
-	logger := zerolog.Ctx(ctx).With().Int64("user_id", userID).Logger()
-	return logger.WithContext(ctx)
+	logger := Ctx(ctx).With().Int64("user_id", userID).Logger()
+	return context.WithValue(ctx, loggerKey{}, &logger)
 }
 
 // Ctx extracts the logger from the context or returns the base logger.
 func Ctx(ctx context.Context) *zerolog.Logger {
-	if l := zerolog.Ctx(ctx); l != nil {
-		return l
+	if ctx != nil {
+		if l, ok := ctx.Value(loggerKey{}).(*zerolog.Logger); ok && l != nil {
+			return l
+		}
 	}
 	return &Log
 }
 
-// Snippet returns the first n characters of s.
+// Snippet returns the first n runes of s.
 func Snippet(s string, n int) string {
-	if len(s) <= n {
+	if n <= 0 {
+		return ""
+	}
+	runes := []rune(s)
+	if len(runes) <= n {
 		return s
 	}
-	return s[:n]
+	return string(runes[:n])
 }

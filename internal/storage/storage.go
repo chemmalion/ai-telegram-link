@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"time"
 
-	bolt "github.com/boltdb/bolt"
+	bbolt "go.etcd.io/bbolt"
 )
 
-var db *bolt.DB
+var db *bbolt.DB
 
 const (
 	bucketProjects      = "projects"
@@ -28,11 +28,11 @@ const (
 // Init opens the database file and creates buckets if needed.
 func Init(path string) error {
 	var err error
-	db, err = bolt.Open(path, 0600, &bolt.Options{Timeout: 1 * time.Second})
+	db, err = bbolt.Open(path, 0600, &bbolt.Options{Timeout: 1 * time.Second})
 	if err != nil {
 		return err
 	}
-	return db.Update(func(tx *bolt.Tx) error {
+	return db.Update(func(tx *bbolt.Tx) error {
 		if _, err := tx.CreateBucketIfNotExists([]byte(bucketProjects)); err != nil {
 			return err
 		}
@@ -76,7 +76,7 @@ func Close() error {
 
 // SaveProject registers a project name without any associated API key.
 func SaveProject(name string) error {
-	return db.Update(func(tx *bolt.Tx) error {
+	return db.Update(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte(bucketProjects))
 		return b.Put([]byte(name), []byte{})
 	})
@@ -85,7 +85,7 @@ func SaveProject(name string) error {
 // ProjectExists checks if a project is present in the database.
 func ProjectExists(name string) (bool, error) {
 	var exists bool
-	err := db.View(func(tx *bolt.Tx) error {
+	err := db.View(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte(bucketProjects))
 		v := b.Get([]byte(name))
 		if v != nil {
@@ -98,7 +98,7 @@ func ProjectExists(name string) (bool, error) {
 
 // SaveProjectModel stores the selected model for the given project.
 func SaveProjectModel(name, model string) error {
-	return db.Update(func(tx *bolt.Tx) error {
+	return db.Update(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte(bucketModels))
 		return b.Put([]byte(name), []byte(model))
 	})
@@ -107,7 +107,7 @@ func SaveProjectModel(name, model string) error {
 // LoadProjectModel returns the stored model for the project.
 func LoadProjectModel(name string) (string, error) {
 	var val []byte
-	err := db.View(func(tx *bolt.Tx) error {
+	err := db.View(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte(bucketModels))
 		v := b.Get([]byte(name))
 		if v == nil {
@@ -121,7 +121,7 @@ func LoadProjectModel(name string) (string, error) {
 
 // SaveProjectWebSearch stores web search setting for a project.
 func SaveProjectWebSearch(name, setting string) error {
-	return db.Update(func(tx *bolt.Tx) error {
+	return db.Update(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte(bucketWebSearch))
 		return b.Put([]byte(name), []byte(setting))
 	})
@@ -130,7 +130,7 @@ func SaveProjectWebSearch(name, setting string) error {
 // LoadProjectWebSearch returns web search setting for a project. Default is "off".
 func LoadProjectWebSearch(name string) (string, error) {
 	var val []byte
-	err := db.View(func(tx *bolt.Tx) error {
+	err := db.View(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte(bucketWebSearch))
 		v := b.Get([]byte(name))
 		if v != nil {
@@ -149,7 +149,7 @@ func LoadProjectWebSearch(name string) (string, error) {
 
 // SaveProjectReasoning stores reasoning effort for a project.
 func SaveProjectReasoning(name, effort string) error {
-	return db.Update(func(tx *bolt.Tx) error {
+	return db.Update(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte(bucketReasoning))
 		return b.Put([]byte(name), []byte(effort))
 	})
@@ -158,7 +158,7 @@ func SaveProjectReasoning(name, effort string) error {
 // LoadProjectReasoning returns reasoning effort for a project. Default is "medium".
 func LoadProjectReasoning(name string) (string, error) {
 	var val []byte
-	err := db.View(func(tx *bolt.Tx) error {
+	err := db.View(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte(bucketReasoning))
 		v := b.Get([]byte(name))
 		if v != nil {
@@ -177,7 +177,7 @@ func LoadProjectReasoning(name string) (string, error) {
 
 // SaveProjectTranscribe stores audio transcription setting for a project.
 func SaveProjectTranscribe(name, setting string) error {
-	return db.Update(func(tx *bolt.Tx) error {
+	return db.Update(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte(bucketTranscribe))
 		return b.Put([]byte(name), []byte(setting))
 	})
@@ -186,7 +186,7 @@ func SaveProjectTranscribe(name, setting string) error {
 // LoadProjectTranscribe returns audio transcription setting. Default is "off".
 func LoadProjectTranscribe(name string) (string, error) {
 	var val []byte
-	err := db.View(func(tx *bolt.Tx) error {
+	err := db.View(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte(bucketTranscribe))
 		v := b.Get([]byte(name))
 		if v != nil {
@@ -205,7 +205,7 @@ func LoadProjectTranscribe(name string) (string, error) {
 
 // SaveProjectInstruction stores the custom instruction for the project.
 func SaveProjectInstruction(name, instr string) error {
-	return db.Update(func(tx *bolt.Tx) error {
+	return db.Update(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte(bucketRules))
 		return b.Put([]byte(name), []byte(instr))
 	})
@@ -214,7 +214,7 @@ func SaveProjectInstruction(name, instr string) error {
 // LoadProjectInstruction returns the stored instruction for the project.
 func LoadProjectInstruction(name string) (string, error) {
 	var val []byte
-	err := db.View(func(tx *bolt.Tx) error {
+	err := db.View(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte(bucketRules))
 		v := b.Get([]byte(name))
 		if v == nil {
@@ -229,7 +229,7 @@ func LoadProjectInstruction(name string) (string, error) {
 // MapTopic links a chat topic to a project.
 func MapTopic(chatID int64, topicID int, project string) error {
 	key := fmt.Sprintf("%d:%d", chatID, topicID)
-	return db.Update(func(tx *bolt.Tx) error {
+	return db.Update(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte(bucketMapping))
 		return b.Put([]byte(key), []byte(project))
 	})
@@ -238,7 +238,7 @@ func MapTopic(chatID int64, topicID int, project string) error {
 // UnmapTopic removes the association between a chat topic and a project.
 func UnmapTopic(chatID int64, topicID int) error {
 	key := fmt.Sprintf("%d:%d", chatID, topicID)
-	return db.Update(func(tx *bolt.Tx) error {
+	return db.Update(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte(bucketMapping))
 		return b.Delete([]byte(key))
 	})
@@ -248,7 +248,7 @@ func UnmapTopic(chatID int64, topicID int) error {
 func GetMappedProject(chatID int64, topicID int) (string, error) {
 	var proj []byte
 	key := fmt.Sprintf("%d:%d", chatID, topicID)
-	err := db.View(func(tx *bolt.Tx) error {
+	err := db.View(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte(bucketMapping))
 		v := b.Get([]byte(key))
 		if v == nil {
@@ -263,7 +263,7 @@ func GetMappedProject(chatID int64, topicID int) (string, error) {
 // ListProjects returns all stored project names.
 func ListProjects() ([]string, error) {
 	var names []string
-	err := db.View(func(tx *bolt.Tx) error {
+	err := db.View(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte(bucketProjects))
 		return b.ForEach(func(k, _ []byte) error {
 			names = append(names, string(k))
@@ -284,7 +284,7 @@ type HistoryMessage struct {
 
 // SaveHistoryLimit sets the history limit for a project.
 func SaveHistoryLimit(project string, limit int) error {
-	return db.Update(func(tx *bolt.Tx) error {
+	return db.Update(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte(bucketHistoryLimits))
 		return b.Put([]byte(project), []byte(strconv.Itoa(limit)))
 	})
@@ -293,7 +293,7 @@ func SaveHistoryLimit(project string, limit int) error {
 // LoadHistoryLimit retrieves the history limit for a project. Default is 0.
 func LoadHistoryLimit(project string) (int, error) {
 	var limit int
-	err := db.View(func(tx *bolt.Tx) error {
+	err := db.View(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte(bucketHistoryLimits))
 		v := b.Get([]byte(project))
 		if v == nil {
@@ -312,13 +312,16 @@ func LoadHistoryLimit(project string) (int, error) {
 
 // AddHistoryMessage stores a message for the given project.
 func AddHistoryMessage(project string, msg HistoryMessage) error {
-	return db.Update(func(tx *bolt.Tx) error {
+	return db.Update(func(tx *bbolt.Tx) error {
 		hb := tx.Bucket([]byte(bucketHistory))
 		pb, err := hb.CreateBucketIfNotExists([]byte(project))
 		if err != nil {
 			return err
 		}
-		id, _ := pb.NextSequence()
+		id, err := pb.NextSequence()
+		if err != nil {
+			return err
+		}
 		key := make([]byte, 8)
 		binary.BigEndian.PutUint64(key, id)
 		data, err := json.Marshal(msg)
@@ -332,7 +335,7 @@ func AddHistoryMessage(project string, msg HistoryMessage) error {
 // LoadProjectHistory returns all stored history messages for a project.
 func LoadProjectHistory(project string) ([]HistoryMessage, error) {
 	var items []HistoryMessage
-	err := db.View(func(tx *bolt.Tx) error {
+	err := db.View(func(tx *bbolt.Tx) error {
 		hb := tx.Bucket([]byte(bucketHistory))
 		pb := hb.Bucket([]byte(project))
 		if pb == nil {
@@ -353,7 +356,7 @@ func LoadProjectHistory(project string) ([]HistoryMessage, error) {
 // CountProjectHistory returns the number of stored messages for a project.
 func CountProjectHistory(project string) (int, error) {
 	var count int
-	err := db.View(func(tx *bolt.Tx) error {
+	err := db.View(func(tx *bbolt.Tx) error {
 		hb := tx.Bucket([]byte(bucketHistory))
 		pb := hb.Bucket([]byte(project))
 		if pb == nil {
@@ -372,7 +375,7 @@ func TrimProjectHistory(project string, limit int) error {
 	if limit <= 0 {
 		return nil
 	}
-	return db.Update(func(tx *bolt.Tx) error {
+	return db.Update(func(tx *bbolt.Tx) error {
 		hb := tx.Bucket([]byte(bucketHistory))
 		pb := hb.Bucket([]byte(project))
 		if pb == nil {
@@ -399,13 +402,18 @@ func TrimProjectHistory(project string, limit int) error {
 
 // ClearProjectHistory deletes all stored messages for a project and returns the number removed.
 func ClearProjectHistory(project string) (int, error) {
-	count, err := CountProjectHistory(project)
+	var count int
+	err := db.Update(func(tx *bbolt.Tx) error {
+		hb := tx.Bucket([]byte(bucketHistory))
+		pb := hb.Bucket([]byte(project))
+		if pb == nil {
+			return nil
+		}
+		count = pb.Stats().KeyN
+		return hb.DeleteBucket([]byte(project))
+	})
 	if err != nil {
 		return 0, err
 	}
-	err = db.Update(func(tx *bolt.Tx) error {
-		hb := tx.Bucket([]byte(bucketHistory))
-		return hb.DeleteBucket([]byte(project))
-	})
-	return count, err
+	return count, nil
 }

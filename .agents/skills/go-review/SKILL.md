@@ -28,11 +28,10 @@ From the repository root, run the checks supported by the current repository sta
 
 ```bash
 go vet ./...
-go test ./...
+go test -race ./...
 golangci-lint run
 ```
 
-- Once storage uses `go.etcd.io/bbolt` (instead of archived `github.com/boltdb/bolt`), also run `go test -race ./...`.
 - If a check cannot be run locally, state that explicitly in the review summary.
 
 ---
