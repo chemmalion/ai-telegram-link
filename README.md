@@ -191,9 +191,13 @@ Tests also run automatically via GitHub Actions on every push, pull request, and
 
 ## Documentation
 
-- [Documentation Index](docs/README.md)
-- [Go Design & Implementation Guidelines](docs/guidelines.md) — Repo-specific Go engineering, boundary, concurrency, and testing standards.
-- [Go Design & Architecture References](docs/go-design-references.md) — Benchmark Go repositories and standards to consult for design reviews and improvements.
+- [Documentation Index](docs/README.md) — Top-level map of engineering, architecture, and work-tracking docs.
+- [System Invariants](docs/invariants.md) — Non-negotiable runtime, data schema, security, and boundary contracts.
+- [Architecture & Software Design](docs/architecture/README.md) — Living overview of system design, package codemap, and data flows.
+- [Architecture Decision Records (ADRs)](docs/adr/README.md) — Snapshot decisions and engineering governance rationale.
+- [Go Design & Implementation Guidelines](docs/guidelines.md) — Repo-specific Go engineering, error, concurrency, and testing standards.
+- [Benchmark References](docs/references.md) — Curated Go, documentation, and AI-workflow reference repositories.
+- [Issues & Backlog Index](docs/issues/README.md) — Severity-sorted open review findings and planned enhancements.
 
 ## Releasing
 

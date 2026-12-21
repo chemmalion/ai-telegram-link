@@ -1,15 +1,22 @@
 # Documentation
 
-Reference documentation for maintaining, reviewing, and evolving `ai-telegram-link`.
+Navigation index for maintaining, reviewing, and evolving `ai-telegram-link`. User setup, Telegram commands, and Docker/AWS runbook instructions live in the repository root [README.md](../README.md).
 
-- [Go Design & Implementation Guidelines](guidelines.md) — Repo-specific Go conventions for architecture, serverless-ready boundaries, errors, concurrency, storage, and testing.
-- [Go Design & Architecture References](go-design-references.md) — Curated Go repositories, standards, and guides to consult during design reviews and future refactoring, mapped to this repository's packages.
+## Core Contracts & Standards
 
-## Planned Enhancements (Backlog)
+- [System Invariants](invariants.md) — Hard, falsifiable runtime, data, security, and boundary invariants (single source of truth).
+- [Go Design & Implementation Guidelines](guidelines.md) — Idiomatic Go conventions for errors, concurrency, logging, HTTP clients, and testing.
+- [Benchmark References](references.md) — Curated Go, documentation, and AI-workflow reference repositories with explicit curation rules.
 
-Deferred improvements tracked here rather than in scattered code `TODO` comments:
+## System Design & Decisions
 
-- **`PendingStore` expiration TTL:** Auto-expire abandoned 2-step `/set*` interactive prompts (using the `context.Context`- and error-aware `PendingStore` interface in `internal/handler`).
-- **Telegram `setMyCommands` startup registration:** Register bot commands with Telegram at startup so group chats get native `/cmd@YourBot` command autocomplete.
-- **Dual-mode serverless transport:** Add an optional serverless entrypoint (for example, `cmd/tgptbot-cloudrun` using HTTP webhooks, Pub/Sub ordering, and an external store) reusing the transport-agnostic `internal/handler` core.
-- **Photo download + base64 data URI:** Optionally download Telegram photo attachments locally and pass base64 data URIs to OpenAI instead of Telegram's `FileDownloadLink` (which embeds the bot token).
+- [Architecture & Software Design](architecture/README.md) — Living overview of the current system design, package codemap, data flows, and boundaries.
+- [Architecture Decision Records (ADRs)](adr/README.md) — Formalized snapshots of current architectural and engineering-governance decisions (evolvable and supersedable).
+
+## Tracked Work
+
+- [Issues & Backlog Index](issues/README.md) — Severity-sorted index of open design review findings and deferred enhancements. **Start here when picking up next work.**
+
+---
+
+> **Next documentation phase (planned):** Requirements specifications with Primary Spec Tests traceability (`docs/requirements/`) and the 4-stage TDD/API workflow guide (`docs/workflow/`) will be added in Phase 2.

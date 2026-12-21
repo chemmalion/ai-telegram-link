@@ -19,7 +19,7 @@ Before forming proposals or asking questions, inspect relevant repository source
 
 1. `AGENTS.md` — Commands, package map, and non-negotiable invariants.
 2. `docs/guidelines.md` — Repo-specific Go design, error, concurrency, storage, testing, and boundary standards.
-3. `docs/go-design-references.md` — Benchmark Go repositories for design tradeoffs.
+3. `docs/references.md` — Benchmark Go, documentation, and AI-workflow repositories for design tradeoffs.
 4. `README.md` — User-facing setup, Telegram commands, Docker, and AWS deployment runbook.
 5. Target source and test files under `cmd/` and `internal/`.
 6. Build, dependency, and CI configuration (`go.mod`, `.golangci.yml`, `.github/workflows/test.yml`, `Dockerfile`, `docker-compose.yml`, `start-compose.sh`).

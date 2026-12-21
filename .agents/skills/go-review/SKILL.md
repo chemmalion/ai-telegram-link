@@ -18,7 +18,7 @@ Read before reviewing:
 
 1. `AGENTS.md` — Repo invariants and verification commands.
 2. `docs/guidelines.md` — Repo-specific Go conventions.
-3. `docs/go-design-references.md` — Consult relevant benchmark repositories when evaluating structural or API tradeoffs.
+3. `docs/references.md` — Consult relevant benchmark repositories when evaluating structural or API tradeoffs.
 
 ---
 
@@ -72,6 +72,6 @@ Report findings ordered by severity (**Critical**, **High**, **Medium**, **Low**
 - For each finding, include:
   1. Exact location (`file:line` or symbol).
   2. Concrete bug, risk, or guideline violation and its real impact.
-  3. Minimal idiomatic fix direction (citing `docs/guidelines.md` or a benchmark repo in `docs/go-design-references.md` when helpful).
+  3. Minimal idiomatic fix direction (citing `docs/guidelines.md` or a benchmark repo in `docs/references.md` when helpful).
 - Call out what is done well briefly, and distinguish **must-fix** issues from optional follow-up improvements.
 - If no defects are found, state what was reviewed, which checks ran, and any residual risks or untested areas.

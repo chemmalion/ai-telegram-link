@@ -13,30 +13,34 @@ Run from the repository root:
 - Lint (golangci-lint v2): `golangci-lint run`
 - Verify linter config: `golangci-lint config verify`
 
-## Architecture & Package Map
+## Package Map
 
-- `cmd/tgptbot/` — Thin binary entrypoint (`main()`). Composition roots, signal handling, and process exit belong here.
-- `internal/config/` — Centralized environment-variable loading and fail-closed startup validation (`Config`).
-- `internal/bot/` — Long-polling runtime bootstrap (`bot.Run`, `tg.New`, startup wiring, error propagation).
-- `internal/handler/` — Constructor-injected `*handler.Handler` with narrow consumer-owned interfaces (`Bot`, `Store`, `PendingStore`, `AIClient`, `MediaFetcher`) for Telegram update routing, commands, pending state, per-thread FIFO queuing, OpenAI Responses/Whisper calls, and message chunking.
-- `internal/storage/` — BoltDB persistence (`*storage.Store`, `bot.db`) for projects, topic mappings, per-project settings, and message history.
-- `internal/logging/` — Constructor-based `zerolog` logger creation (`logging.New`), request child helpers (`logging.WithTrace`), and UTF-8-safe snippets.
-- `docs/` — Engineering guidelines and Go design reference material.
+- `cmd/tgptbot/` — Thin binary entrypoint (`main()`, signal handling, exit codes).
+- `internal/config/` — Environment loading and fail-closed startup validation (`Config`).
+- `internal/bot/` — Long-polling runtime bootstrap (`bot.Run`, `tg.New`, shutdown wiring).
+- `internal/handler/` — Constructor-injected `*handler.Handler` for updates, commands, pending state, per-thread FIFO queuing, OpenAI calls, and media fetching.
+- `internal/storage/` — `go.etcd.io/bbolt` persistence (`*storage.Store`, `bot.db`).
+- `internal/logging/` — Constructor-based `zerolog` logger creation (`logging.New`), `WithTrace`, and rune-safe `Snippet`.
+- `docs/` — Architecture, invariants, ADRs, guidelines, benchmark references, and tracked issues.
 
-## Non-Negotiable Invariants
+## Hard System Invariants (Summary)
 
-- **Live DB compatibility:** Existing BoltDB (`bot.db`) bucket/key layouts (`projects`, `mapping`, `models`, `rules`, `history_limits`, `history`, `websearch`, `reasoning`, `transcribe`) are live production contracts. Do not break them without an explicit, tested migration plan.
-- **Security & secrets:** Never commit or log secrets, Telegram tokens, API keys, `.env` values, or raw AWS credentials. Access control (`TBOT_ALLOWED_USER_IDS`) must fail closed on invalid/placeholder values.
-- **No new global state or deep `Fatal` calls:** Do not add package-level mutable singletons, global test-stub vars, or `log.Fatal`/`os.Exit` calls inside `internal/*`. Return errors to `cmd/`.
-- **Serverless-ready boundaries:** Keep `internal/handler` transport-agnostic (processes `ctx` + Telegram update; no polling loop) and storage-pluggable via small consumer-owned interfaces so long-polling + BoltDB and future serverless transports (e.g., Cloud Run + Pub/Sub) can coexist cleanly.
-- **Minimal churn:** Prefer small, focused edits; do not introduce speculative cloud SDKs or heavy Clean Architecture/DDD layers.
+Authoritative definitions live in [`docs/invariants.md`](docs/invariants.md) (single source of truth):
 
-## Sources of Truth & Skills
+- **Live `bot.db` compatibility:** Preserve existing 9 BoltDB buckets, key formats, and `HistoryMessage` JSON fields unless an explicit, tested migration plan exists.
+- **Fail-closed security & secrets:** Reject invalid/placeholder `TBOT_ALLOWED_USER_IDS`; never commit or log tokens, API keys, or raw credentials.
+- **No globals or deep `Fatal`:** No package-level mutable singletons, global test-stub vars, or `os.Exit`/`log.Fatal` inside `internal/*`.
+- **Transport-agnostic core:** Keep `internal/handler` free of polling loops and speculative cloud SDKs.
 
-Load these on demand rather than duplicating them:
+## Sources of Truth & Skills (Load on Demand)
 
-- `README.md` — Setup, Telegram commands, Docker, AWS Secrets Manager, and release flow.
-- `docs/guidelines.md` — Go design, error, concurrency, storage, testing, and boundary guidelines.
-- `docs/go-design-references.md` — Curated Go reference repositories for design reviews.
-- `.agents/skills/planning/SKILL.md` — Workflow for planning, clarifying requirements, phasing, and producing self-contained plans before editing code.
+- `README.md` — Setup, Telegram commands, Docker, AWS Secrets Manager, and release runbook.
+- `docs/README.md` — Top-level documentation map.
+- `docs/invariants.md` — Hard, falsifiable runtime, data, security, and boundary invariants.
+- `docs/guidelines.md` — Go implementation, error, concurrency, storage, logging, and testing conventions.
+- `docs/references.md` — Curated Go, documentation, and AI-workflow benchmark repositories.
+- `docs/architecture/README.md` — Living architecture and software design overview.
+- `docs/adr/README.md` — Formalized architecture and governance ADRs (evolvable snapshots).
+- `docs/issues/README.md` — Severity-sorted index of open review findings and backlog work (**start here when picking up next work**).
+- `.agents/skills/planning/SKILL.md` — Workflow for planning, clarifying requirements, phasing, and producing self-contained plans.
 - `.agents/skills/go-review/SKILL.md` — Workflow for Go code/PR reviews and design audits.
