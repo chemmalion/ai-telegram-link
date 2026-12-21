@@ -288,6 +288,7 @@ func TestReasoningEffortToConst(t *testing.T) {
 	}
 }
 
+// Primary Spec Test for req-user-authorization-fail-closed-startup and req-user-authorization-immutable-allowlist (docs/requirements/user-authorization.md).
 func TestNew_Validation(t *testing.T) {
 	t.Parallel()
 
@@ -390,6 +391,7 @@ func TestHandleUpdate_NoMessage(t *testing.T) {
 	}
 }
 
+// Primary Spec Test for req-user-authorization-nil-sender-ignored (docs/requirements/user-authorization.md).
 func TestHandleUpdate_NilFromIgnored(t *testing.T) {
 	t.Parallel()
 	for _, allowAll := range []bool{false, true} {
@@ -444,6 +446,7 @@ func TestHandleUpdate_FailClosedByDefault(t *testing.T) {
 	}
 }
 
+// Primary Spec Test for req-user-authorization-allowlist-enforcement (docs/requirements/user-authorization.md).
 func TestHandleUpdate_AllowedUsers(t *testing.T) {
 	t.Parallel()
 

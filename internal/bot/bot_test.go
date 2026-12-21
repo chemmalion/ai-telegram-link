@@ -27,6 +27,7 @@ func validTestConfig(dbPath string) config.Config {
 	}
 }
 
+// Primary Spec Test for req-user-authorization-fail-closed-startup (docs/requirements/user-authorization.md).
 func TestRun_InvalidConfigAndMissingDBDir(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

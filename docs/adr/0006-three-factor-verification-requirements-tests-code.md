@@ -20,10 +20,10 @@ Adopt **Three-Factor Verification** across the service's 4-stage change lifecycl
 3. **Stage-gated workflow & drift discipline:**
    - **Stage 1 (Planning & Requirements):** Formalize or update requirements and rationale first.
    - **Stage 2 (TDD & API Formalization — separate session/agent):** Define Go API contracts and failing Primary Spec Tests linked back to the requirement doc. Minor requirement refinement is allowed; any drift from requester intent must be confirmed interactively or called out explicitly in the hand-off.
-   - **Stage 3 (Implementation):** Implement production code until Primary Spec Tests and full `go test -race ./...` pass. Requirement drift is normally not expected; if unavoidable, it must be highlighted in the hand-off and documented in the requirement's rationale.
+   - **Stage 3 (Implementation):** Implement production code until Primary Spec Tests and full `go test -race -count=1 ./...` pass. Requirement drift is normally not expected; if unavoidable, it must be highlighted in the hand-off and documented in the requirement's rationale.
    - **Stage 4 (Design Review):** Audit alignment across all three factors and register newly discovered findings in `docs/issues/`.
 
-*(The `docs/requirements/` template/example, `docs/workflow/tdd-and-api.md`, and stage skills operationalizing this ADR are delivered in Phase 2.)*
+Operationalized in [docs/requirements/README.md](../requirements/README.md), [docs/workflow/tdd-and-api.md](../workflow/tdd-and-api.md), and `.agents/skills/` (`planning`, `requirements`, `tdd-api`, `go-review`).
 
 ## Consequences
 

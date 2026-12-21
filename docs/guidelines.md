@@ -50,10 +50,10 @@ Idiomatic Go conventions for implementing and reviewing code in `ai-telegram-lin
 
 ## 6. Testing, Duplication & Static Analysis
 
-- **Idiomatic `testing` (`quii/learn-go-with-tests`, `uber-go/guide`):** Prefer table-driven tests with `t.Run` subtests, hand-written fakes over heavy auto-generated mocks, `t.TempDir()` for temporary BoltDB files, and `t.Cleanup` for teardown.
+- **Idiomatic `testing` (`quii/learn-go-with-tests`, `uber-go/guide`):** Prefer table-driven tests with `t.Run` subtests, hand-written fakes over heavy auto-generated mocks, `t.TempDir()` for temporary BoltDB files, and `t.Cleanup` for teardown. See [workflow/tdd-and-api.md](workflow/tdd-and-api.md) for the full Go Classic-TDD and Primary Spec Tests approach.
 - **Parallel-safe tests:** Inject test doubles through constructors so tests stay isolated and call `t.Parallel()`.
 - **Compile-time interface checks:** Assert interface satisfaction at compile time (`var _ Bot = (*tg.Bot)(nil)`).
 - **Duplication vs. coupling:** Follow Go's proverb (*"A little copying is better than a little dependency"*) and tie unavoidable lockstep sites with shared tests first, falling back to plain `// Must stay in sync with <file/symbol>.` comments only when a test is impractical. See [ADR-0007](adr/0007-single-source-of-truth-and-go-pragmatic-deduplication.md).
 - **Required verification checks:**
-  - Always run `go vet ./...`, `go test -race ./...`, and `golangci-lint run`.
+  - Always run `go vet ./...`, `go test -race -count=1 ./...`, and `golangci-lint run`.
   - Let `.golangci.yml` and CI enforce mechanical lint rules (`govet`, `staticcheck`, `ineffassign`, `unused`, `errcheck`, `revive`) rather than repeating them in prose.

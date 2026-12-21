@@ -184,7 +184,7 @@ The Bolt database will be stored under `data/` on the host.
 Run the unit tests locally:
 
 ```bash
-go test ./...
+go test -race -count=1 ./...
 ```
 
 Tests also run automatically via GitHub Actions on every push, pull request, and tag. The badge at the top of this README links to the latest results.
@@ -193,8 +193,10 @@ Tests also run automatically via GitHub Actions on every push, pull request, and
 
 - [Documentation Index](docs/README.md) — Top-level map of engineering, architecture, and work-tracking docs.
 - [System Invariants](docs/invariants.md) — Non-negotiable runtime, data schema, security, and boundary contracts.
+- [Requirements](docs/requirements/README.md) — Living requirements specifications and Primary Spec Tests links.
 - [Architecture & Software Design](docs/architecture/README.md) — Living overview of system design, package codemap, and data flows.
 - [Architecture Decision Records (ADRs)](docs/adr/README.md) — Snapshot decisions and engineering governance rationale.
+- [TDD, API & 4-Stage Workflow](docs/workflow/tdd-and-api.md) — Change lifecycle, Go Classic TDD, and requirement drift rules.
 - [Go Design & Implementation Guidelines](docs/guidelines.md) — Repo-specific Go engineering, error, concurrency, and testing standards.
 - [Benchmark References](docs/references.md) — Curated Go, documentation, and AI-workflow reference repositories.
 - [Issues & Backlog Index](docs/issues/README.md) — Severity-sorted open review findings and planned enhancements.

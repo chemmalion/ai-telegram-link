@@ -12,6 +12,7 @@ func envLookup(values map[string]string) func(string) string {
 	}
 }
 
+// Primary Spec Test for req-user-authorization-allowlist-enforcement (docs/requirements/user-authorization.md).
 func TestLoadFunc_ValidMinimal(t *testing.T) {
 	t.Parallel()
 
@@ -76,6 +77,7 @@ func TestLoadFunc_ValidFull(t *testing.T) {
 	}
 }
 
+// Primary Spec Test for req-user-authorization-explicit-open-mode (docs/requirements/user-authorization.md).
 func TestLoadFunc_AllowAllUsers(t *testing.T) {
 	t.Parallel()
 
@@ -95,6 +97,7 @@ func TestLoadFunc_AllowAllUsers(t *testing.T) {
 	}
 }
 
+// Primary Spec Test for req-user-authorization-fail-closed-startup (docs/requirements/user-authorization.md).
 func TestLoadFunc_ValidationErrors(t *testing.T) {
 	t.Parallel()
 
@@ -196,6 +199,7 @@ func TestLoadFunc_ValidationErrors(t *testing.T) {
 	}
 }
 
+// Primary Spec Test for req-user-authorization-fail-closed-startup (docs/requirements/user-authorization.md).
 func TestConfig_Validate(t *testing.T) {
 	t.Parallel()
 
