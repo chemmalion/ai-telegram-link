@@ -9,7 +9,7 @@ Reference documentation for maintaining, reviewing, and evolving `ai-telegram-li
 
 Deferred improvements tracked here rather than in scattered code `TODO` comments:
 
-- **`PendingStore` expiration TTL:** Auto-expire abandoned 2-step `/set*` interactive prompts (after Phase 3B introduces a `context.Context`- and error-aware `PendingStore` interface).
+- **`PendingStore` expiration TTL:** Auto-expire abandoned 2-step `/set*` interactive prompts (using the `context.Context`- and error-aware `PendingStore` interface in `internal/handler`).
 - **Telegram `setMyCommands` startup registration:** Register bot commands with Telegram at startup so group chats get native `/cmd@YourBot` command autocomplete.
 - **Dual-mode serverless transport:** Add an optional serverless entrypoint (for example, `cmd/tgptbot-cloudrun` using HTTP webhooks, Pub/Sub ordering, and an external store) reusing the transport-agnostic `internal/handler` core.
 - **Photo download + base64 data URI:** Optionally download Telegram photo attachments locally and pass base64 data URIs to OpenAI instead of Telegram's `FileDownloadLink` (which embeds the bot token).

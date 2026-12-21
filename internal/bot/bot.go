@@ -11,7 +11,6 @@ import (
 
 	"telegram-chatgpt-bot/internal/config"
 	"telegram-chatgpt-bot/internal/handler"
-	"telegram-chatgpt-bot/internal/logging"
 	"telegram-chatgpt-bot/internal/storage"
 )
 
@@ -26,40 +25,30 @@ func run(ctx context.Context, cfg config.Config, logger zerolog.Logger, extraOpt
 		return fmt.Errorf("invalid config: %w", err)
 	}
 
-	// Transitional Phase 3A bridges (removed in Phase 3B when handler.Handler injects deps).
-	logging.SetDefault(logger)
-	if err := handler.Configure(handler.LegacyConfig{
-		ChatGPTKey:        cfg.ChatGPTKey,
-		AllowedUsers:      cfg.AllowedUsers,
-		AllowAllUsers:     cfg.AllowAllUsers,
-		WebSearchCity:     cfg.WebSearchLocation.City,
-		WebSearchCountry:  cfg.WebSearchLocation.Country,
-		WebSearchTimezone: cfg.WebSearchLocation.Timezone,
-	}); err != nil {
-		return fmt.Errorf("configure handler: %w", err)
-	}
-
 	logger.Info().Msg("starting bot")
 
 	store, err := storage.Open(cfg.DBPath)
 	if err != nil {
 		return fmt.Errorf("open storage %q: %w", cfg.DBPath, err)
 	}
-	storage.SetDefault(store)
 	defer func() {
-		storage.SetDefault(nil)
 		if closeErr := store.Close(); closeErr != nil {
 			logger.Error().Err(closeErr).Msg("failed to close storage")
 		}
 	}()
 
-	dispatcher := handler.NewDispatcher()
+	aiClient, err := handler.NewOpenAIClient(cfg.ChatGPTKey)
+	if err != nil {
+		return fmt.Errorf("create openai client: %w", err)
+	}
+
+	var dispatcher *handler.Dispatcher
 	opts := []tg.Option{
 		tg.WithSkipGetMe(),
 		tg.WithWorkers(1),
 		tg.WithNotAsyncHandlers(),
-		tg.WithDefaultHandler(func(ctx context.Context, b *tg.Bot, upd *models.Update) {
-			dispatcher.Dispatch(ctx, b, upd)
+		tg.WithDefaultHandler(func(ctx context.Context, _ *tg.Bot, upd *models.Update) {
+			dispatcher.Dispatch(ctx, upd)
 		}),
 	}
 	opts = append(opts, extraOpts...)
@@ -73,7 +62,26 @@ func run(ctx context.Context, cfg config.Config, logger zerolog.Logger, extraOpt
 	if err != nil {
 		return fmt.Errorf("get bot info: %w", err)
 	}
-	handler.SetBotUsername(me.Username)
+
+	h, err := handler.New(handler.Deps{
+		Bot:           b,
+		Store:         store,
+		AI:            aiClient,
+		Logger:        logger,
+		BotUsername:   me.Username,
+		AllowedUsers:  cfg.AllowedUsers,
+		AllowAllUsers: cfg.AllowAllUsers,
+		WebSearchLocation: handler.WebSearchLocation{
+			City:     cfg.WebSearchLocation.City,
+			Country:  cfg.WebSearchLocation.Country,
+			Timezone: cfg.WebSearchLocation.Timezone,
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("create handler: %w", err)
+	}
+	dispatcher = handler.NewDispatcher(h)
+
 	logger.Info().Str("event", "bot_start").Str("username", me.Username).Msg("bot started")
 
 	b.Start(ctx)

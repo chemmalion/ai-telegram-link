@@ -8,5 +8,4 @@ linters:
     - ineffassign
     - unused
     - errcheck
-    # Staged for Phase 3 so CI stays green while existing debt is cleared:
-    # - revive    # Phase 3: fix unused-parameter test stubs & package comments
+    - revive

@@ -1,9 +1,5 @@
 package bot
 
-// Note: tests in this file run sequentially during Phase 3A because bot.run
-// configures transitional package-level bridges in storage, logging, and handler.
-// t.Parallel() will be enabled in Phase 3B once those bridges are removed.
-
 import (
 	"context"
 	"net/http"
@@ -32,6 +28,7 @@ func validTestConfig(dbPath string) config.Config {
 }
 
 func TestRun_InvalidConfigAndMissingDBDir(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	logger := zerolog.Nop()
 
@@ -48,6 +45,7 @@ func TestRun_InvalidConfigAndMissingDBDir(t *testing.T) {
 }
 
 func TestRun_GetMeErrorClosesStore(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusUnauthorized)
@@ -83,6 +81,7 @@ func TestRun_GetMeErrorClosesStore(t *testing.T) {
 }
 
 func TestRun_StartAndGracefulShutdown(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
