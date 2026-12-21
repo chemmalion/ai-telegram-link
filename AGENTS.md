@@ -15,11 +15,12 @@ Run from the repository root:
 
 ## Architecture & Package Map
 
-- `cmd/tgptbot/` — Thin binary entrypoint (`main()`). Composition roots belong here.
-- `internal/bot/` — Long-polling runtime bootstrap (`tg.New`, signal handling, startup wiring).
+- `cmd/tgptbot/` — Thin binary entrypoint (`main()`). Composition roots, signal handling, and process exit belong here.
+- `internal/config/` — Centralized environment-variable loading and fail-closed startup validation (`Config`).
+- `internal/bot/` — Long-polling runtime bootstrap (`bot.Run`, `tg.New`, startup wiring, error propagation).
 - `internal/handler/` — Telegram update routing, commands, interactive pending state, OpenAI Responses/Whisper calls, and message chunking.
-- `internal/storage/` — BoltDB persistence (`bot.db`) for projects, topic mappings, per-project settings, and message history.
-- `internal/logging/` — `zerolog` structured logger and request-context helpers (`trace_id`, `user_id`).
+- `internal/storage/` — BoltDB persistence (`*storage.Store`, `bot.db`) for projects, topic mappings, per-project settings, and message history.
+- `internal/logging/` — Constructor-based `zerolog` logger creation (`logging.New`), request child helpers (`logging.WithTrace`), and UTF-8-safe snippets.
 - `docs/` — Engineering guidelines and Go design reference material.
 
 ## Non-Negotiable Invariants

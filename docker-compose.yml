@@ -10,6 +10,7 @@ services:
       - TBOT_WEBSEARCH_CITY
       - TBOT_WEBSEARCH_COUNTRY
       - TBOT_WEBSEARCH_TIMEZONE
+      - TBOT_DB_PATH
       - LOG_LEVEL
     volumes:
       - ${TBOT_DATA_PATH}:/data

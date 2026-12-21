@@ -2,7 +2,7 @@
 
 Engineering conventions for designing, implementing, and reviewing Go code in `ai-telegram-link`. These rules adapt practices from the benchmark Go projects cataloged in [go-design-references.md](go-design-references.md) (`benbjohnson/wtf`, `etcd-io/bbolt`, `google/go-github`, `tailscale/tailscale`, `ardanlabs/service`, `uber-go/guide`, `teivah/100-go-mistakes`, and the Go standard library) to this repository's actual stack and deployment footprint.
 
-> **Transition note:** Parts of the current codebase still contain legacy patterns (package-level globals and test-stub vars targeted for Phase 3 DI). Apply these guidelines to all new code and incrementally when refactoring existing packages.
+> **Transition note:** `internal/config`, `internal/storage`, `internal/logging`, and `internal/bot` now use explicit constructor injection (Phase 3A). Legacy package-level globals, test-stub vars in `internal/handler`, and small Phase 3A transitional bridges (`internal/storage/legacy.go`, `internal/logging/legacy.go`) remain targeted for removal in Phase 3B. Apply these guidelines to all new code and incrementally when refactoring existing packages.
 
 ---
 
@@ -55,7 +55,7 @@ Engineering conventions for designing, implementing, and reviewing Go code in `a
 
 ## 6. Logging, Secrets & Telegram/UTF-8 Hygiene
 
-- **Structured `zerolog` fields:** Attach `trace_id`, `user_id`, `event`, and `project` via context-scoped loggers. Ensure context logger extraction falls back safely to a real configured logger (remember `zerolog.Ctx(ctx)` returns a disabled logger rather than `nil` when unset).
+- **Structured `zerolog` fields & explicit logger injection (`prometheus/prometheus`, `caddyserver/caddy`, `tailscale/tailscale`, `benbjohnson/wtf`):** Construct `zerolog.Logger` via `logging.New(level, w)` (defaulting a `nil` writer safely to `io.Discard`) and inject it through constructors instead of keeping a global `logging.Log` singleton or hiding loggers inside `context.Context`. At request entry, derive a local child logger with `logging.WithTrace(logger)` and attach `user_id`, `event`, and `project` fields explicitly as you pass the logger to helpers.
 - **Protect secrets and user privacy:** Never log API keys, bot tokens, master keys, or full raw credentials. Keep message snippets short and treat application logs as sensitive. Be mindful when passing Telegram file download links (which contain the bot token) to third-party APIs.
 - **UTF-8 and Telegram UTF-16 awareness:** Truncate or split strings by `[]rune`, never raw byte offsets (`s[:n]` splits multi-byte UTF-8 characters). When parsing Telegram message entities (`MessageEntityTypeBotCommand`), account for Telegram's UTF-16 code-unit offsets/lengths and strip optional `@BotUsername` suffixes from group commands.
 

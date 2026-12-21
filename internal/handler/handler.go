@@ -1,3 +1,4 @@
+// Package handler processes incoming Telegram updates, commands, interactive prompts, and OpenAI requests.
 package handler
 
 import (
@@ -136,7 +137,63 @@ var (
 	newTicker = time.NewTicker
 )
 
+// LegacyConfig carries validated runtime settings into the handler package during Phase 3A.
+// Transitional: LegacyConfig, Configure, and Init are removed in Phase 3B once
+// handler.Handler replaces package-level globals.
+type LegacyConfig struct {
+	ChatGPTKey        string
+	AllowedUsers      map[int64]bool
+	AllowAllUsers     bool
+	WebSearchCity     string
+	WebSearchCountry  string
+	WebSearchTimezone string
+}
+
+// Configure sets package-level handler settings from an already-validated configuration.
+// Transitional: removed in Phase 3B once handler.Handler injects dependencies via constructor.
+func Configure(cfg LegacyConfig) error {
+	allowedUsers = nil
+	allowAllUsers = false
+	chatGPTKey = ""
+	webSearchCity = ""
+	webSearchCountry = ""
+	webSearchTimezone = ""
+
+	key := strings.TrimSpace(cfg.ChatGPTKey)
+	if key == "" {
+		return errors.New("TBOT_CHATGPT_KEY env var is required")
+	}
+	if cfg.AllowAllUsers && len(cfg.AllowedUsers) > 0 {
+		return errors.New("TBOT_ALLOW_ALL_USERS=true cannot be combined with TBOT_ALLOWED_USER_IDS")
+	}
+
+	var cloned map[int64]bool
+	if !cfg.AllowAllUsers {
+		cloned = make(map[int64]bool, len(cfg.AllowedUsers))
+		for id, ok := range cfg.AllowedUsers {
+			if id <= 0 {
+				return fmt.Errorf("invalid user id %d in allowed users", id)
+			}
+			if ok {
+				cloned[id] = true
+			}
+		}
+		if len(cloned) == 0 {
+			return errors.New("TBOT_ALLOWED_USER_IDS must contain at least one numeric user ID (or set TBOT_ALLOW_ALL_USERS=true)")
+		}
+	}
+
+	chatGPTKey = key
+	allowedUsers = cloned
+	allowAllUsers = cfg.AllowAllUsers
+	webSearchCity = strings.TrimSpace(cfg.WebSearchCity)
+	webSearchCountry = strings.TrimSpace(cfg.WebSearchCountry)
+	webSearchTimezone = strings.TrimSpace(cfg.WebSearchTimezone)
+	return nil
+}
+
 // Init loads and validates handler configuration from environment variables.
+// Transitional: removed in Phase 3B once handler.Handler replaces package-level globals.
 func Init() error {
 	allowedUsers = nil
 	allowAllUsers = false

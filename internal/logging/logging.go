@@ -1,54 +1,40 @@
+// Package logging constructs structured zerolog loggers and helper utilities.
 package logging
 
 import (
-	"context"
-	"os"
+	"io"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 )
 
-// Log is the base logger used throughout the application.
-var Log zerolog.Logger
+var timeFormatOnce sync.Once
 
-// Init configures the global logger. Log level can be overridden by the
-// LOG_LEVEL environment variable (e.g. debug, info, warn, error).
-func Init() {
-	level := zerolog.InfoLevel
-	if lvl := os.Getenv("LOG_LEVEL"); lvl != "" {
-		if l, err := zerolog.ParseLevel(strings.ToLower(lvl)); err == nil {
-			level = l
+// New constructs a structured zerolog.Logger writing to w at the given level.
+// Unknown or empty levels fall back defensively to InfoLevel; a nil writer
+// falls back safely to io.Discard.
+func New(level string, w io.Writer) zerolog.Logger {
+	timeFormatOnce.Do(func() {
+		zerolog.TimeFieldFormat = time.RFC3339
+	})
+	if w == nil {
+		w = io.Discard
+	}
+	lvl := zerolog.InfoLevel
+	if raw := strings.ToLower(strings.TrimSpace(level)); raw != "" {
+		if parsed, err := zerolog.ParseLevel(raw); err == nil {
+			lvl = parsed
 		}
 	}
-	zerolog.TimeFieldFormat = time.RFC3339
-	Log = zerolog.New(os.Stdout).Level(level).With().Timestamp().Logger()
+	return zerolog.New(w).Level(lvl).With().Timestamp().Logger()
 }
 
-type loggerKey struct{}
-
-// Context returns a new context with a request scoped logger containing a
-// generated trace_id field.
-func Context(ctx context.Context) context.Context {
-	logger := Log.With().Str("trace_id", uuid.NewString()).Logger()
-	return context.WithValue(ctx, loggerKey{}, &logger)
-}
-
-// WithUser attaches the user id to the logger stored in ctx.
-func WithUser(ctx context.Context, userID int64) context.Context {
-	logger := Ctx(ctx).With().Int64("user_id", userID).Logger()
-	return context.WithValue(ctx, loggerKey{}, &logger)
-}
-
-// Ctx extracts the logger from the context or returns the base logger.
-func Ctx(ctx context.Context) *zerolog.Logger {
-	if ctx != nil {
-		if l, ok := ctx.Value(loggerKey{}).(*zerolog.Logger); ok && l != nil {
-			return l
-		}
-	}
-	return &Log
+// WithTrace returns a request-scoped child logger carrying a generated trace_id field.
+func WithTrace(base zerolog.Logger) zerolog.Logger {
+	return base.With().Str("trace_id", uuid.NewString()).Logger()
 }
 
 // Snippet returns the first n runes of s.
