@@ -11,46 +11,40 @@ This tool is implemented using AI agents.
 
 ## Setup
 
-Clone repo:
+1. Clone repo:
 
-```bash
-git clone https://your.repo/telegram-chatgpt-bot.git
-cd telegram-chatgpt-bot
-```
+   ```bash
+   git clone https://your.repo/telegram-chatgpt-bot.git
+   cd telegram-chatgpt-bot
+   ```
 
-1.
+2. Set environment variables:
 
-Set environment variables:
+   ```bash
+   export TBOT_TELEGRAM_KEY="123…"
+   export TBOT_CHATGPT_KEY="sk-..."
+   export TBOT_ALLOWED_USER_IDS="12345,67890" # required (fail-closed); or omit and set TBOT_ALLOW_ALL_USERS="true" for an open bot
+   export TBOT_DB_PATH="bot.db" # optional: BoltDB file path (default: bot.db; parent directory must exist)
+   export LOG_LEVEL="info" # optional: trace, debug, info, warn, error, fatal, panic, disabled (default: info)
 
-```bash
-export TBOT_TELEGRAM_KEY="123…"
-export TBOT_CHATGPT_KEY="sk-..."
-export TBOT_ALLOWED_USER_IDS="12345,67890" # required (fail-closed); or omit and set TBOT_ALLOW_ALL_USERS="true" for an open bot
-export TBOT_DB_PATH="bot.db" # optional: BoltDB file path (default: bot.db; parent directory must exist)
-export LOG_LEVEL="info" # optional: trace, debug, info, warn, error, fatal, panic, disabled (default: info)
+   # Optional web search location localization (omitted from OpenAI requests when unset)
+   export TBOT_WEBSEARCH_CITY="Oulu"
+   export TBOT_WEBSEARCH_COUNTRY="FI"
+   export TBOT_WEBSEARCH_TIMEZONE="Europe/Helsinki"
+   ```
 
-# Optional web search location localization (omitted from OpenAI requests when unset)
-export TBOT_WEBSEARCH_CITY="Oulu"
-export TBOT_WEBSEARCH_COUNTRY="FI"
-export TBOT_WEBSEARCH_TIMEZONE="Europe/Helsinki"
-```
+   > **Authorization & upgrade notes:**
+   > - Startup fails closed unless `TBOT_ALLOWED_USER_IDS` contains at least one valid positive numeric Telegram user ID (any invalid or placeholder entry such as `--ABSENT--` is rejected), or `TBOT_ALLOW_ALL_USERS=true` is set explicitly without `TBOT_ALLOWED_USER_IDS`.
+   > - Startup also validates non-empty `LOG_LEVEL` values (empty defaults to `info`) and fails fast if `TBOT_DB_PATH`'s parent directory does not exist.
+   > - Web search location is opt-in. Existing deployments with web search enabled on projects should set `TBOT_WEBSEARCH_CITY`, `TBOT_WEBSEARCH_COUNTRY`, and `TBOT_WEBSEARCH_TIMEZONE` if they want to preserve previous location localization (for example `Oulu` / `FI` / `Europe/Helsinki`).
 
-> **Authorization & upgrade notes:**
-> - Startup fails closed unless `TBOT_ALLOWED_USER_IDS` contains at least one valid positive numeric Telegram user ID (any invalid or placeholder entry such as `--ABSENT--` is rejected), or `TBOT_ALLOW_ALL_USERS=true` is set explicitly without `TBOT_ALLOWED_USER_IDS`.
-> - Startup also validates non-empty `LOG_LEVEL` values (empty defaults to `info`) and fails fast if `TBOT_DB_PATH`'s parent directory does not exist.
-> - Web search location is opt-in. Existing deployments with web search enabled on projects should set `TBOT_WEBSEARCH_CITY`, `TBOT_WEBSEARCH_COUNTRY`, and `TBOT_WEBSEARCH_TIMEZONE` if they want to preserve previous location localization (for example `Oulu` / `FI` / `Europe/Helsinki`).
+3. Build and run:
 
-2.
-
-Build and run:
-
-```bash
-go mod tidy
-go build -o tgptbot ./cmd/tgptbot
-./tgptbot
-```
-
-3.
+   ```bash
+   go mod tidy
+   go build -o tgptbot ./cmd/tgptbot
+   ./tgptbot
+   ```
 
 ## Usage
 
