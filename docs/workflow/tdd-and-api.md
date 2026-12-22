@@ -11,7 +11,7 @@ Engineering workflow for introducing features, behavioral changes, and bug fixes
 ```mermaid
 flowchart LR
     S1["Stage 1: Planning & Requirements (planning + requirements)"] --> S2["Stage 2: TDD & API Formalization (tdd-api, separate session)"]
-    S2 --> S3["Stage 3: Implementation (Green phase)"]
+    S2 --> S3["Stage 3: Implementation (implementation, Green phase + local commit)"]
     S3 --> S4["Stage 4: Design Review (go-review)"]
     S4 --> Issues["docs/issues/ (new findings)"]
     Issues -.-> S1
@@ -21,7 +21,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | **Stage 1: Planning & Requirements** | `planning`, `requirements` | Read-only repo (plan saved in cache) | Clarified scope, explicit **execution stage plan** (full 4-stage vs. fast-track), drafted/updated `docs/requirements/<capability>.md` specification, and self-contained implementation plan. |
 | **Stage 2: TDD & API Formalization** | `tdd-api`, `requirements` | **Separate session or agent** (on feature branch) | Compilable Go API signatures/types/stubs + failing **Primary Spec Tests** + bidirectional links in `docs/requirements/` and `*_test.go`. `go vet ./...` passes; `go test -race -count=1 ./...` fails *only* on the new unimplemented Primary Spec Tests (Red phase). |
-| **Stage 3: Implementation** | *(standard coding + `requirements` if drift occurs)* | Separate session (on same feature branch) | Production code implemented until Primary Spec Tests and full `go test -race -count=1 ./...`, `go vet ./...`, and `golangci-lint run` pass cleanly (Green phase). |
+| **Stage 3: Implementation** | `implementation` *(+ `requirements` if drift occurs)* | Separate session (on same feature branch; or active branch for fast-track) | Production code/docs implemented until Primary Spec Tests and full `go test -race -count=1 ./...`, `go vet ./...`, and `golangci-lint run` pass cleanly (Green phase), followed by an **automatic local Git commit** (never auto-pushed). |
 | **Stage 4: Design Review** | `go-review` | Review session / PR check | Audits code, invariants, and 3-factor `Requirements ↔ Primary Spec Tests ↔ Code` alignment; registers durable follow-up findings in [docs/issues/README.md](../issues/README.md). |
 
 ### Pragmatic Fast-Track & Stage-Routing Rule
@@ -30,7 +30,7 @@ Not every change needs four separate sessions. **During Stage 1 (Planning), expl
 
 - **Full 4-stage flow (default):** New features, behavioral changes, bug fixes touching invariants/APIs/concurrency, and structural refactors run Stage 1 -> Stage 2 -> Stage 3 -> Stage 4 as distinct stages.
 - **Combined Stage 2+3 fast-track:** Small, isolated bug fixes (for example, a single-function fix with no new exported API) may combine Stage 2 and Stage 3 in one session when explicitly agreed in the Stage 1 plan—**still writing the failing regression Primary Spec Test first** before implementing the fix.
-- **Docs / chore / lint fast-track:** Pure documentation edits, typo fixes, or mechanical lint/dependency chores with zero behavioral change may skip Stage 2 (`tdd-api`) and proceed directly from Stage 1 -> Stage 3 -> Stage 4 (lightweight review).
+- **Docs / chore / lint fast-track:** Pure documentation edits, typo fixes, or mechanical lint/dependency chores with zero behavioral change may skip Stage 2 (`tdd-api`) and proceed directly from Stage 1 -> Stage 3 (`implementation`) -> Stage 4 (lightweight review).
 
 ---
 
@@ -80,10 +80,18 @@ Requirements are living snapshots, not immutable stone—but **silent drift is f
 
 ---
 
-## 5. Stage Hand-Off Checklist
+## 5. Git Commit & Remote Push Policy
+
+- **Automatic local commit on completion:** When Stage 3 implementation (including combined Stage 2+3 or docs/chore fast-track edits) finishes and all applicable verification gates pass, the agent **automatically creates a local Git commit** (following `.agents/skills/implementation/SKILL.md`) so the requester does not have to commit manually.
+- **Scoped staging & hygiene:** Stage only the files belonging to the completed task; preserve unrelated local changes and never commit secrets, `.env` files, build binaries (`tgptbot`), or database files (`bot.db`). Never merge a Stage 2 Red-phase commit directly to `main`.
+- **No automatic remote push:** The agent must **never** push commits, branches, or tags (`git push`) to the remote server automatically. Pushing to remote remains strictly the requester's action unless explicitly requested.
+
+---
+
+## 6. Stage Hand-Off Checklist
 
 Keep hand-offs between separate sessions/agents concise and explicit:
 
 - **Stage 1 -> Stage 2:** Link to self-contained plan, exact execution stage map (full vs. fast-track), target `docs/requirements/<capability>.md` (or drafted requirement IDs), and invariants/constraints.
 - **Stage 2 -> Stage 3:** List of added/modified API files, exact list of failing Primary Spec Tests (and `go test -race -count=1 ./...` Red-phase summary), updated `docs/requirements/` links, and any Stage 2 requirement refinements or drift notes.
-- **Stage 3 -> Stage 4:** Summary of implemented changes, passing `go vet ./...` / `go test -race -count=1 ./...` / `golangci-lint run` results, any modified Primary Spec Tests (with justification), and explicit confirmation of zero (or documented) Stage 3 requirement drift.
+- **Stage 3 -> Stage 4:** Summary of implemented changes, passing `go vet ./...` / `go test -race -count=1 ./...` / `golangci-lint run` results (or docs verification), any modified Primary Spec Tests (with justification), explicit confirmation of zero (or documented) Stage 3 requirement drift, and the created **local Git commit** (branch, SHA, subject) confirming nothing was pushed to remote.

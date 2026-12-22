@@ -37,9 +37,9 @@ Because `ai-telegram-link` supports both the **full 4-stage flow** and **pragmat
    - For pure docs/chore/refactor work with zero behavioral change, state `Requirements impact: N/A (<reason>)` explicitly.
 2. **Exact downstream execution stages (Stage Routing):**
    - Explicitly decide and state in the plan **which further stages are needed and whether any stages are combined or skipped**, so the next session/agent knows unambiguously what to run next:
-     - **Full 4-stage flow (default for features, behavioral changes, API/invariant fixes, refactors):** `Stage 1 (Planning & Requirements) -> Stage 2 (tdd-api, separate session) -> Stage 3 (Implementation) -> Stage 4 (go-review)`.
-     - **Combined Stage 2+3 fast-track (small, isolated single-function bug fix when explicitly agreed):** `Stage 1 -> Stage 2+3 (failing regression Primary Spec Test first, then fix in one session) -> Stage 4 (go-review)`.
-     - **Docs / chore / lint fast-track (no behavioral change):** `Stage 1 -> Stage 3 (direct edits) -> Stage 4 (lightweight review)` — skipping Stage 2 (`tdd-api`).
+     - **Full 4-stage flow (default for features, behavioral changes, API/invariant fixes, refactors):** `Stage 1 (Planning & Requirements) -> Stage 2 (tdd-api, separate session) -> Stage 3 (implementation) -> Stage 4 (go-review)`.
+     - **Combined Stage 2+3 fast-track (small, isolated single-function bug fix when explicitly agreed):** `Stage 1 -> Stage 2+3 (failing regression Primary Spec Test first, then implementation + local commit in one session) -> Stage 4 (go-review)`.
+     - **Docs / chore / lint fast-track (no behavioral change):** `Stage 1 -> Stage 3 (implementation direct edits + local commit) -> Stage 4 (lightweight review)` — skipping Stage 2 (`tdd-api`).
 
 ---
 
@@ -121,7 +121,7 @@ The final plan must be self-contained so a weaker AI model can execute the next 
 
 Before presenting the final plan, verify every item:
 
-- [ ] `AGENTS.md`, `docs/invariants.md`, `docs/guidelines.md`, `docs/workflow/tdd-and-api.md`, and relevant skills (`requirements`, `tdd-api`) were consulted.
+- [ ] `AGENTS.md`, `docs/invariants.md`, `docs/guidelines.md`, `docs/workflow/tdd-and-api.md`, and relevant skills (`requirements`, `tdd-api`, `implementation`) were consulted.
 - [ ] Downstream execution stage routing (full 4-stage vs. combined Stage 2+3 vs. fast-track) is explicitly decided and stated in `TL;DR` and `Decisions`.
 - [ ] Requirements impact is explicitly addressed (drafted semantic IDs, rationale, and Given-When-Then specs for behavioral changes, or explicit `N/A`).
 - [ ] No material unknown was guessed; open questions were asked and resolved.

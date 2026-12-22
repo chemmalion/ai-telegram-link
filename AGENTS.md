@@ -13,6 +13,11 @@ Run from the repository root:
 - Lint (golangci-lint v2): `golangci-lint run`
 - Verify linter config: `golangci-lint config verify`
 
+## Git Workflow
+
+- **Auto-commit locally when implementation finishes:** After completing Stage 3 implementation (including fast-track docs/chore edits) and passing applicable verification gates, automatically stage only the task's intended files and create a clean local Git commit (see `.agents/skills/implementation/SKILL.md`).
+- **Never push automatically:** Do not run `git push` (branches or tags) unless the requester explicitly asks to push; pushing to the remote server is the requester's responsibility.
+
 ## Package Map
 
 - `cmd/tgptbot/` — Thin binary entrypoint (`main()`, signal handling, exit codes).
@@ -47,4 +52,5 @@ Authoritative definitions live in [`docs/invariants.md`](docs/invariants.md) (si
 - `.agents/skills/planning/SKILL.md` — Stage 1: planning, requirements scoping, stage routing, and phasing.
 - `.agents/skills/requirements/SKILL.md` — Stage 1–3: authoring requirements, linking Primary Spec Tests, and handling drift.
 - `.agents/skills/tdd-api/SKILL.md` — Stage 2: Go API contracts, minimal stubs, and failing Primary Spec Tests.
+- `.agents/skills/implementation/SKILL.md` — Stage 3: implementation, Green-phase verification, and automatic local Git commit (never auto-push).
 - `.agents/skills/go-review/SKILL.md` — Stage 4: Go code/PR review, 3-factor audit, and registering findings in `docs/issues/`.

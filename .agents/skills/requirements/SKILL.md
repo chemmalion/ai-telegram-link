@@ -54,7 +54,7 @@ Read before authoring or modifying requirements:
   ```
 - **Stage 2 drift rule:** Minor refinements discovered while designing APIs or edge cases are normal. If any refinement **drifts from the requester's initial intent**, either **ask the requester interactively** before finalizing Stage 2 or **state the drift explicitly in the Stage 2 -> Stage 3 hand-off** and record it in the `Revision & Drift Log`.
 
-### Stage 3: Implementation
+### Stage 3: Implementation (with `implementation` skill)
 - Requirement drift is normally **not expected** during Stage 3.
 - Never silently weaken or rewrite a Primary Spec Test to make buggy code pass.
 - If an unforeseen technical constraint makes late-stage drift unavoidable:
