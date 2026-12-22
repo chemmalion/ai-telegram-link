@@ -10,4 +10,4 @@ For documentation, invariants, requirements, workflows, and engineering standard
 - [docs/guidelines.md](docs/guidelines.md)
 - [docs/references.md](docs/references.md)
 - [docs/issues/README.md](docs/issues/README.md)
-- Skills under `.agents/skills/` (`planning/SKILL.md`, `requirements/SKILL.md`, `tdd-api/SKILL.md`, `go-review/SKILL.md`)
+- Skills under `.agents/skills/` (`planning/SKILL.md`, `requirements/SKILL.md`, `tdd-api/SKILL.md`, `implementation/SKILL.md`, `go-review/SKILL.md`)
