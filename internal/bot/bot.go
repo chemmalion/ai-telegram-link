@@ -1,52 +1,90 @@
+// Package bot wires and runs the long-polling Telegram bot runtime.
 package bot
 
 import (
 	"context"
-	"os"
-	"os/signal"
+	"fmt"
 
 	tg "github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
+	"github.com/rs/zerolog"
 
-	"telegram-chatgpt-bot/internal/crypt"
+	"telegram-chatgpt-bot/internal/config"
 	"telegram-chatgpt-bot/internal/handler"
-	"telegram-chatgpt-bot/internal/logging"
 	"telegram-chatgpt-bot/internal/storage"
 )
 
-// Run starts the Telegram bot and listens for updates.
-func Run() {
-	logging.Init()
-	handler.Init()
-	logging.Log.Info().Msg("starting bot")
+// Run wires dependencies and runs the long-polling Telegram bot until ctx is cancelled
+// or startup fails.
+func Run(ctx context.Context, cfg config.Config, logger zerolog.Logger) error {
+	return run(ctx, cfg, logger)
+}
 
-	// initialize cipher & storage
-	crypt.Init()
-	if err := storage.Init("bot.db"); err != nil {
-		logging.Log.Fatal().Err(err).Msg("storage init")
+func run(ctx context.Context, cfg config.Config, logger zerolog.Logger, extraOpts ...tg.Option) error {
+	if err := cfg.Validate(); err != nil {
+		return fmt.Errorf("invalid config: %w", err)
 	}
 
-	// create Telegram API client
-	botToken := os.Getenv("TBOT_TELEGRAM_KEY")
-	if botToken == "" {
-		logging.Log.Fatal().Msg("TBOT_TELEGRAM_KEY env var is required")
-	}
+	logger.Info().Msg("starting bot")
 
-	b, err := tg.New(botToken, tg.WithDefaultHandler(func(ctx context.Context, b *tg.Bot, upd *models.Update) {
-		handler.HandleUpdate(ctx, b, upd)
-	}))
+	store, err := storage.Open(cfg.DBPath)
 	if err != nil {
-		logging.Log.Fatal().Err(err).Msg("failed to create bot")
+		return fmt.Errorf("open storage %q: %w", cfg.DBPath, err)
+	}
+	defer func() {
+		if closeErr := store.Close(); closeErr != nil {
+			logger.Error().Err(closeErr).Msg("failed to close storage")
+		}
+	}()
+
+	aiClient, err := handler.NewOpenAIClient(cfg.ChatGPTKey)
+	if err != nil {
+		return fmt.Errorf("create openai client: %w", err)
 	}
 
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer cancel()
+	var dispatcher *handler.Dispatcher
+	opts := []tg.Option{
+		tg.WithSkipGetMe(),
+		tg.WithWorkers(1),
+		tg.WithNotAsyncHandlers(),
+		tg.WithDefaultHandler(func(ctx context.Context, _ *tg.Bot, upd *models.Update) {
+			dispatcher.Dispatch(ctx, upd)
+		}),
+	}
+	opts = append(opts, extraOpts...)
+
+	b, err := tg.New(cfg.TelegramKey, opts...)
+	if err != nil {
+		return fmt.Errorf("create telegram bot: %w", err)
+	}
 
 	me, err := b.GetMe(ctx)
 	if err != nil {
-		logging.Log.Fatal().Err(err).Msg("failed to get bot info")
+		return fmt.Errorf("get bot info: %w", err)
 	}
-	logging.Log.Info().Str("event", "bot_start").Str("username", me.Username).Msg("bot started")
+
+	h, err := handler.New(handler.Deps{
+		Bot:           b,
+		Store:         store,
+		AI:            aiClient,
+		Logger:        logger,
+		BotUsername:   me.Username,
+		AllowedUsers:  cfg.AllowedUsers,
+		AllowAllUsers: cfg.AllowAllUsers,
+		WebSearchLocation: handler.WebSearchLocation{
+			City:     cfg.WebSearchLocation.City,
+			Country:  cfg.WebSearchLocation.Country,
+			Timezone: cfg.WebSearchLocation.Timezone,
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("create handler: %w", err)
+	}
+	dispatcher = handler.NewDispatcher(h)
+
+	logger.Info().Str("event", "bot_start").Str("username", me.Username).Msg("bot started")
 
 	b.Start(ctx)
+	dispatcher.Wait()
+	return nil
 }
